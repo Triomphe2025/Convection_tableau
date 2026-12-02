@@ -66,3 +66,66 @@ Règles (valables à chaque étape) :
 - commence par me montrer ton plan ; avance par petites étapes, un commit par étape ; termine
   par un rapport : fichiers touchés, tests ajoutés, résultat de la suite, vérifications à
   faire à la main, et les captures côte à côte.
+
+## Retouches 2D
+
+Contexte : vérification de la 2D (0aae76d, 6c44495) en jouant l'écran comme un utilisateur, sur un
+classeur et un points.json factices. Plusieurs défauts passent à travers les tests actuels parce
+qu'ils testent relecture_modele et pas l'écran. Règle tests d'abord habituelle (3 preuves).
+Chaque test ci-dessous passe PAR L'ÉCRAN (pytest-qt : on tape dans les champs, on appuie sur les
+touches) puis relit le classeur avec openpyxl.
+
+A. Bugs à corriger en premier
+1. [test] Valeur tapée à la main : si l'utilisateur modifie le champ de la cellule douteuse puis
+   valide (Entrée ou bouton), le point devient « Corrigé » avec la valeur TAPÉE, et c'est elle qui
+   est écrite dans l'Excel. Toute autre cellule de la ligne modifiée à la main est écrite aussi.
+   Aujourd'hui la saisie est ignorée et la valeur fausse est marquée relue.
+   Test : taper « X », Entrée, Enregistrer → la cellule vaut « X ».
+2. [test] Garde-fou d'écriture : avant d'écrire une cellule, vérifier qu'elle contient encore la
+   valeur d'origine du point (champ valeur). Sinon (lignes insérées, Excel retouché à la main),
+   ne rien écrire pour ce point, le laisser « À voir » et le signaler à l'écran.
+3. [test] Commentaire : ne jamais effacer le commentaire existant ; ajouter à la suite
+   « Relu le <date> — gardé » ou « Relu le <date> — corrigé, lu à l'origine : <ancienne valeur> »
+   (comme generer_classeur qui ajoute à l'ancien commentaire).
+4. [test] Fond : à l'enregistrement, la cellule traitée reprend le fond des cellules normales de
+   sa ligne, pas forcément « aucun fond ».
+5. [test] « Remplacer par la suggestion » (et R) n'existe que s'il y a une suggestion : bouton
+   caché et touche R sans effet sinon. Les boutons affichent la valeur, comme la maquette :
+   « Garder « … » Entrée », « Remplacer par « … » R ».
+6. [test] Image du scan dans l'appli réelle : fenetre.ouvrir_relecture doit fournir les images.
+   On prend l'image de la page dans le dossier de travail ; si elle n'y est plus, on la régénère
+   depuis le PDF (regenerer_image_page) dans un fil de travail, avec un indicateur « chargement »,
+   puis on la garde en cache. Si le chemin du PDF source manque dans le points.json, ajoute-le
+   à l'enveloppe à l'écriture (ça ne change pas l'Excel ; le filet « mêmes cellules » doit rester
+   vert). Test : ouvrir la Relecture via la fenêtre (pas en passant l'image à la main) → l'image
+   est affichée.
+7. [test] Terminé avec les vrais chiffres : tableaux, pages par nature, durée, coût, pages servies
+   par le cache. Ces chiffres viennent de la fin de conversion et sont aussi enregistrés dans
+   l'enveloppe du points.json (« resume »), pour qu'ils s'affichent encore si on rouvre plus tard.
+   Test : FIN → Voir le résumé → aucune carte à 0 quand les données existent.
+8. [test] Lexique : « Retenir dans le lexique » appelle le code existant d'ajout au lexique
+   (celui d'« Ajouter au lexique » de l'ancienne interface) avec la colonne, la valeur lue et la
+   valeur retenue, sur Garder comme sur Corriger.
+9. [test] Compteur de la barre latérale = points de cellule encore « À voir » (les mêmes que la
+   liste), mis à jour dès la fin de conversion, pas seulement à l'ouverture de la Relecture.
+10. Relecture ouverte sans document en cours : bouton « Ouvrir un document à relire » (choisir un
+   _points.json ou l'Excel à côté duquel il se trouve) au lieu d'un écran vide.
+
+B. Visuel (04_relecture.png), vérifié par capture côte à côte
+- Extrait zoomé sur la cellule à l'ouverture (environ 8 lignes visibles, centré sur la zone) avec
+  le cadre orange ; cadre bleu pointillé sur la ligne de comparaison quand le point en a une
+  (écart avec une ligne voisine) ; miniature de la page entière à gauche avec la zone ; légende
+  « cellule douteuse / ligne de comparaison » dessous. Sans zone connue : page entière et la
+  mention « position de la cellule inconnue ».
+- Explication dans l'encadré orange avec icône, comme la maquette.
+- Liste des points : pastille orange, texte non tronqué, état en couleur.
+
+C. Outils « Ensuite » de l'écran Terminé : branche les 4 sur le code existant (auditer le
+classeur, comparer au scan, enrichir le lexique, mettre en forme). Travail lourd dans un fil,
+résultat affiché à l'écran, jamais d'écriture sur un original sans copie.
+
+Règles habituelles (branche interface-qt poussée en sauvegarde, jamais main ; tests verts et
+flake8 propre avant chaque commit ; mêmes Excel à la conversion ; clé API et données client hors
+du dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais uniquement sur des
+copies). Plan d'abord, puis rapport : tests avec leurs 3 sorties, captures côte à côte, et pour
+le point A1 le contenu de la cellule et de son commentaire avant et après.

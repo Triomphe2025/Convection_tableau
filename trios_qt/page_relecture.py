@@ -281,20 +281,25 @@ class PageRelecture(QWidget):
             return self._points[self._courant]
         return None
 
+    def _valeurs_tapees(self) -> dict:
+        return {col: ch.text() for col, ch in self._champs.items()}
+
     def garder(self) -> None:
         p = self._point_courant()
         if p and self._relecture:
-            self._relecture.garder(p["id"])
+            self._relecture.appliquer(p["id"], self._valeurs_tapees())
             self._apres_decision()
 
     def remplacer(self) -> None:
         p = self._point_courant()
-        if p and self._relecture:
-            valeur = p.get("suggestion") or p.get("valeur")
-            self._relecture.corriger(p["id"], valeur)
-            if self.case_lexique.isChecked() and p.get("colonne"):
-                self._retenir_lexique(valeur)
-            self._apres_decision()
+        if not (p and self._relecture and p.get("suggestion")):
+            return   # pas de suggestion : « Remplacer » n'a pas d'effet
+        valeurs = self._valeurs_tapees()
+        valeurs[p.get("colonne")] = p["suggestion"]
+        self._relecture.appliquer(p["id"], valeurs)
+        if self.case_lexique.isChecked() and p.get("colonne"):
+            self._retenir_lexique(p["suggestion"])
+        self._apres_decision()
 
     def passer(self) -> None:
         p = self._point_courant()
@@ -326,13 +331,31 @@ class PageRelecture(QWidget):
             return
         import relecture_modele
         try:
-            self._relecture.enregistrer_excel()
-            self.enregistre.emit(True)
+            bilan = self._relecture.enregistrer_excel()
         except relecture_modele.VerrouError:
             self.message_image.setText("Le classeur est ouvert dans Excel : ferme-le puis "
                                        "réessaie. Ta relecture est conservée.")
             self.message_image.setVisible(True)
             self.enregistre.emit(False)
+            return
+        conflits = bilan.get("conflits") if isinstance(bilan, dict) else []
+        if conflits:
+            # Des cellules ne portaient plus leur valeur lue (Excel retouché) : rien écrit pour
+            # elles, repassées « À voir » ; on le dit et on rafraîchit la liste.
+            self._rafraichir_liste()
+            self.message_image.setText(
+                f"{len(conflits)} cellule(s) ont été modifiée(s) dans l'Excel depuis la lecture : "
+                f"laissée(s) « À voir », rien n'a été écrit pour elles.")
+            self.message_image.setVisible(True)
+        self.points_changes.emit()
+        self.enregistre.emit(True)
+
+    def _rafraichir_liste(self) -> None:
+        for i, p in enumerate(self._points):
+            item = self.liste.item(i)
+            if item is not None:
+                item.setText(self._libelle_point(p))
+        self._maj_progres()
 
     # ── Raccourcis clavier ───────────────────────────────────────────
     def keyPressEvent(self, e):

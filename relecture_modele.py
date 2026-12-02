@@ -63,6 +63,23 @@ class Relecture:
     def passer(self, pid: str) -> None:
         self._maj(pid, PASSE)
 
+    def appliquer(self, pid: str, valeurs: dict) -> None:
+        """Décision depuis l'écran avec la ligne tapée : Corrigé si la cellule douteuse a changé,
+        sinon Gardé. `valeurs` = {colonne: texte} de toute la ligne (les autres cellules modifiées
+        sont écrites aussi). La valeur tapée l'emporte sur la suggestion."""
+        p = self.point(pid)
+        douteuse = p.get("colonne")
+        origine = "" if p.get("valeur") is None else str(p["valeur"])
+        nouvelle = valeurs.get(douteuse, origine) if valeurs else origine
+        p["valeurs_ligne"] = dict(valeurs or {})
+        if str(nouvelle) != origine:
+            p["etat"] = CORRIGE
+            p["valeur_corrigee"] = nouvelle
+        else:
+            p["etat"] = GARDE
+            p.pop("valeur_corrigee", None)
+        self._ecrire()
+
     def _maj(self, pid: str, etat: str, valeur=None) -> None:
         p = self.point(pid)
         p["etat"] = etat
@@ -109,11 +126,12 @@ class Relecture:
         x = Path(excel) if excel else self.chemin_excel()
         return x.with_name(x.stem + _SUFFIXE_BACKUP + x.suffix)
 
-    def enregistrer_excel(self, excel=None, feuille: str = "Borniers") -> Path:
-        """Écrit les points Gardé/Corrigé dans le classeur ; copie de sauvegarde une seule fois."""
+    def enregistrer_excel(self, excel=None, feuille: str = "Borniers") -> dict:
+        """Écrit les points Gardé/Corrigé ; rend {ecrites, conflits:[id]}. Copie de sauvegarde une
+        seule fois. Garde-fou : une cellule qui ne porte plus sa valeur d'origine (Excel retouché)
+        n'est pas écrite, son point repasse « À voir » et son id est rendu dans conflits."""
         from openpyxl import load_workbook
         from openpyxl.comments import Comment
-        from openpyxl.styles import PatternFill
         chemin = Path(excel) if excel else self.chemin_excel()
         if not chemin.exists():
             raise FileNotFoundError(chemin)
@@ -122,23 +140,70 @@ class Relecture:
             shutil.copy2(chemin, backup)
         wb = load_workbook(chemin)
         ws = wb[feuille] if feuille in wb.sheetnames else wb.active
+        cols = self.colonnes()
         date = datetime.now().strftime("%d/%m/%Y")
+        conflits, ecrites = [], 0
         for p in self.points():
             coord = p.get("cellule_excel")
             if not coord or p.get("etat") not in _TRAITES_AVEC_ECRITURE:
                 continue
             cellule = ws[coord]
-            if p.get("etat") == CORRIGE and p.get("valeur_corrigee") is not None:
+            origine = "" if p.get("valeur") is None else str(p["valeur"])
+            actuelle = "" if cellule.value is None else str(cellule.value)
+            if actuelle != origine:                 # garde-fou : Excel retouché à la main
+                p["etat"] = A_VOIR
+                p.pop("valeur_corrigee", None)
+                conflits.append(p.get("id"))
+                continue
+            corrige = p.get("etat") == CORRIGE and p.get("valeur_corrigee") is not None
+            if corrige:
                 cellule.value = p["valeur_corrigee"]
-            cellule.fill = PatternFill(fill_type=None)   # retire l'orange des points traités
-            cellule.comment = Comment(f"Relu le {date}", "Relecture")
+            self._ecrire_autres_cellules(ws, cols, p, coord)
+            cellule.fill = self._fond_de_la_ligne(ws, cols, coord)
+            marque = (f"corrigé, lu à l'origine : {origine}" if corrige else "gardé")
+            ancien = cellule.comment.text + "\n" if cellule.comment else ""
+            cellule.comment = Comment(f"{ancien}Relu le {date} — {marque}", "Relecture")
+            ecrites += 1
+        self._ecrire()                              # persiste les éventuels retours « À voir »
         try:
             wb.save(chemin)
         except PermissionError as exc:
             raise VerrouError(
                 "Le classeur est ouvert dans Excel : ferme-le puis réessaie. "
                 "La relecture en cours est conservée.") from exc
-        return chemin
+        return {"ecrites": ecrites, "conflits": conflits}
+
+    @staticmethod
+    def _ecrire_autres_cellules(ws, cols, p, coord) -> None:
+        # Cellules de la ligne (hors cellule douteuse) modifiées à la main : écrites telles quelles
+        from openpyxl.utils.cell import coordinate_to_tuple
+        valeurs = p.get("valeurs_ligne") or {}
+        if not cols or not valeurs:
+            return
+        rangee = coordinate_to_tuple(coord)[0]
+        for k, colonne in enumerate(cols):
+            if colonne == p.get("colonne") or colonne not in valeurs:
+                continue
+            cel = ws.cell(row=rangee, column=k + 1)
+            actuelle = "" if cel.value is None else str(cel.value)
+            if actuelle != str(valeurs[colonne]):
+                cel.value = valeurs[colonne]
+
+    @staticmethod
+    def _fond_de_la_ligne(ws, cols, coord):
+        # Fond d'une cellule normale (non colorée) de la même ligne ; sinon « aucun fond ».
+        from copy import copy
+
+        from openpyxl.styles import PatternFill
+        from openpyxl.utils.cell import coordinate_to_tuple
+        rangee, col_douteuse = coordinate_to_tuple(coord)
+        for k in range(len(cols) or 0):
+            if k + 1 == col_douteuse:
+                continue
+            fond = ws.cell(row=rangee, column=k + 1).fill
+            if fond is not None and fond.patternType:
+                return copy(fond)
+        return PatternFill(fill_type=None)
 
 
 def regenerer_image_page(pdf, page, destination, zoom=2.0) -> Path:
