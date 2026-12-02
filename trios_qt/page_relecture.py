@@ -203,6 +203,17 @@ class PageRelecture(QWidget):
         self.explication.setText(expl)
         self._remplir_champs(p)
         self._charger_extrait(p)
+        self._maj_boutons(p)
+
+    def _maj_boutons(self, p) -> None:
+        # Libellés avec la valeur (comme la maquette) ; « Remplacer » seulement s'il y a une
+        # suggestion (sinon bouton caché et touche R sans effet).
+        valeur = "" if p.get("valeur") is None else str(p["valeur"])
+        self.bouton_garder.setText(f"Garder « {valeur} »  Entrée")
+        suggestion = p.get("suggestion")
+        self.bouton_remplacer.setVisible(bool(suggestion))
+        if suggestion:
+            self.bouton_remplacer.setText(f"Remplacer par « {suggestion} »  R")
 
     def _remplir_champs(self, p) -> None:
         while self._champs_boite.count():
