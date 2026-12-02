@@ -6,7 +6,7 @@ animations sont réduites.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QSize, Qt, Signal
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -17,6 +17,27 @@ from trios_qt import animations, icones, theme
 class _PontEvenements(QObject):
     """Fait traverser au fil de l'interface les événements émis par le fil de conversion."""
     recu = Signal(object)
+
+
+class _SignauxImage(QObject):
+    prete = Signal(int, str)
+
+
+class _TacheImage(QRunnable):
+    """Régénère l'image d'une page du PDF dans un fil (sans figer l'interface)."""
+
+    def __init__(self, source, page, dest):
+        super().__init__()
+        self._source, self._page, self._dest = source, page, dest
+        self.signaux = _SignauxImage()
+
+    def run(self):
+        import relecture_modele as rm
+        try:
+            rm.regenerer_image_page(self._source, self._page, self._dest, zoom=2.0)
+            self.signaux.prete.emit(self._page, str(self._dest))
+        except Exception:
+            pass   # image absente : l'écran garde son message « chargement »/indisponible
 
 
 LARGEUR_BARRE = 232  # px, comme la maquette 01_convertir
@@ -51,6 +72,7 @@ class FenetrePrincipale(QWidget):
         self._chemin_points_courant = None   # <nom>_points.json du dernier document converti
         self._relecture_courante = None
         self._excel_courant = None
+        self._taches_image = []              # fils de régénération d'images (références gardées)
         self.setObjectName("fenetre")  # cible QSS du fond général (pas tous les QWidget)
         self.setWindowTitle(TITRE_FENETRE)
         self.resize(1360, 900)
@@ -259,10 +281,46 @@ class FenetrePrincipale(QWidget):
         self._chemin_points_courant = chemin_points
         self._relecture_courante = rm.Relecture(chemin_points)
         self._excel_courant = str(self._relecture_courante.chemin_excel())
+        if image_de_page is None:
+            image_de_page = self._fournir_image_relecture(self._relecture_courante)
         self.page_relecture.definir_relecture(self._relecture_courante,
                                               image_de_page=image_de_page)
         self.maj_compteur_relecture()
         self.aller_a("relecture")
+
+    def _fournir_image_relecture(self, relecture):
+        # Image d'une page : d'abord le dossier de travail, sinon régénérée du PDF dans un fil.
+        from pathlib import Path
+
+        from dossiers_travail import dossier_travail
+        source = relecture.enveloppe.get("source")
+
+        def fournir(page):
+            if not source or not page:
+                return None
+            src = Path(source)
+            if not src.exists():
+                return None
+            try:
+                rendue = dossier_travail(src, "images_pdf") / f"page_{int(page):03d}.png"
+                if rendue.exists():
+                    return str(rendue)
+                cache = dossier_travail(src, "relecture") / f"page_{int(page)}.png"
+            except Exception:
+                return None
+            if cache.exists():
+                return str(cache)
+            self._regenerer_image(src, int(page), cache)
+            return None
+        return fournir
+
+    def _regenerer_image(self, source, page, dest) -> None:
+        from PySide6.QtCore import QThreadPool
+        tache = _TacheImage(source, page, dest)
+        tache.signaux.prete.connect(self.page_relecture.image_prete,
+                                    Qt.ConnectionType.QueuedConnection)
+        self._taches_image.append(tache)   # garder la référence jusqu'à la fin du fil
+        QThreadPool.globalInstance().start(tache)
 
     def _choisir_document_a_relire(self) -> None:
         # Écran vide : choisir un _points.json (ou l'Excel à côté duquel il se trouve).

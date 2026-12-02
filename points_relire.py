@@ -168,7 +168,7 @@ def _points_pages(valides, verdicts=None):
 
 
 def construire(valides, ws, debuts=None, document='', empreinte='', excel='', type_doc='',
-               modele='', arrete=False, verdicts=None):
+               modele='', arrete=False, verdicts=None, source='', resume=None):
     """Objet englobant des points à relire, reflet des cellules colorées de la feuille Borniers.
 
     `debuts` : débuts de bloc de la disposition réelle rendue par generer_classeur ; à défaut,
@@ -191,10 +191,12 @@ def construire(valides, ws, debuts=None, document='', empreinte='', excel='', ty
         'document': document,
         'empreinte': empreinte,
         'excel': excel,
+        'source': source,          # chemin du document source (PDF/Word) : images de relecture
         'type': type_doc,
         'modele': modele,
         'genere_le': datetime.now().isoformat(timespec='seconds'),
         'arrete': arrete,
+        'resume': resume,          # chiffres de fin de conversion (étape A7) ; None si absent
         'points': points,
     }
 

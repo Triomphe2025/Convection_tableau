@@ -278,13 +278,23 @@ class PageRelecture(QWidget):
             if isinstance(it, QGraphicsRectItem):
                 self._scene.removeItem(it)
         chemin = self._image_de_page(p.get("page"))
-        if not chemin:
-            self._pixmap_item.setPixmap(QPixmap())
-            self.vue.setVisible(False)
+        if chemin:
+            self._afficher_image(chemin, p)
+            return
+        # Pas (encore) d'image : « chargement » si une source peut la produire, sinon message.
+        self._pixmap_item.setPixmap(QPixmap())
+        self.vue.setVisible(False)
+        source = self._relecture.enveloppe.get("source") if self._relecture else None
+        if source and p.get("page"):
+            self.message_image.setText("Chargement de l'image…")
+        elif not p.get("zone"):
+            self.message_image.setText("Position de la cellule inconnue.")
+        else:
             self.message_image.setText("Image de la page indisponible — relance la conversion "
                                        "ou ouvre l'Excel pour vérifier.")
-            self.message_image.setVisible(True)
-            return
+        self.message_image.setVisible(True)
+
+    def _afficher_image(self, chemin, p) -> None:
         self.vue.setVisible(True)
         self.message_image.setVisible(False)
         pixmap = QPixmap(str(chemin))
@@ -294,6 +304,15 @@ class PageRelecture(QWidget):
         if zone and zone.get("boite"):
             self._cadre(zone["boite"], self._jetons["couleurs"]["a_relire"], pointille=False)
         self._ajuster_vue()
+
+    def image_prete(self, page, chemin) -> None:
+        """Appelée (fil UI) quand une image régénérée est prête ; affichée si c'est le point vu."""
+        p = self._point_courant()
+        if p is not None and p.get("page") == page and chemin:
+            for it in list(self._scene.items()):
+                if isinstance(it, QGraphicsRectItem):
+                    self._scene.removeItem(it)
+            self._afficher_image(chemin, p)
 
     def _cadre(self, boite01, couleur, pointille):
         largeur, hauteur = self._taille_image

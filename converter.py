@@ -530,7 +530,7 @@ class Converter:
                 dispo['valides'], ws, debuts=dispo.get('debuts'),
                 document=self.word_file.stem, empreinte=empreinte, excel=str(excel_path),
                 type_doc=getattr(self.template, 'name', ''), modele=Config.CLAUDE_OCR_MODEL,
-                arrete=(etat == 'arretee'))
+                arrete=(etat == 'arretee'), source=str(self.word_file))
             chemin = excel_path.with_name(f"{excel_path.stem}_points.json")
             points_relire.ecrire(objet, chemin)
             self._log(f"  points à relire : {len(objet['points'])} dans {chemin.name}")
