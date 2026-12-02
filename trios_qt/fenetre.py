@@ -23,6 +23,25 @@ class _SignauxImage(QObject):
     prete = Signal(int, str)
 
 
+class _SignauxOutil(QObject):
+    fini = Signal(str)
+
+
+class _TacheOutil(QRunnable):
+    """Exécute un outil « Ensuite » dans un fil ; rend son texte de résultat (ou l'erreur)."""
+
+    def __init__(self, travail):
+        super().__init__()
+        self._travail = travail
+        self.signaux = _SignauxOutil()
+
+    def run(self):
+        try:
+            self.signaux.fini.emit(self._travail() or "")
+        except Exception as exc:
+            self.signaux.fini.emit(f"Échec de l'outil : {exc}")
+
+
 class _TacheImage(QRunnable):
     """Régénère l'image d'une page du PDF dans un fil (sans figer l'interface)."""
 
@@ -129,6 +148,7 @@ class FenetrePrincipale(QWidget):
         self.page_termine.relire_demande.connect(self._relire_courant)
         self.page_termine.ouvrir_excel.connect(self._ouvrir_excel)
         self.page_termine.ouvrir_dossier.connect(self._ouvrir_dossier)
+        self.page_termine.outil_demande.connect(self._outil_demande)
         self.page_traitement.pause_demande.connect(self._pause_conversion)
         self.page_traitement.reprendre_demande.connect(self._reprendre_conversion)
 
@@ -331,6 +351,108 @@ class FenetrePrincipale(QWidget):
                                     Qt.ConnectionType.QueuedConnection)
         self._taches_image.append(tache)   # garder la référence jusqu'à la fin du fil
         QThreadPool.globalInstance().start(tache)
+
+    # ── Outils « Ensuite » de l'écran Terminé (C) : fil de travail, jamais d'original écrit ──
+    def _outil_demande(self, cle: str) -> None:
+        travail = self._travail_outil(cle)
+        if travail is None:
+            return
+        self.page_termine.afficher_resultat_outil("Travail en cours…")
+        tache = _TacheOutil(travail)
+        tache.signaux.fini.connect(self.page_termine.afficher_resultat_outil,
+                                   Qt.ConnectionType.QueuedConnection)
+        self._taches_image.append(tache)   # garder la référence jusqu'à la fin du fil
+        from PySide6.QtCore import QThreadPool
+        QThreadPool.globalInstance().start(tache)
+
+    def _travail_outil(self, cle: str):
+        """Appelable (exécuté dans un fil) qui fait le travail et rend un texte de résultat, ou
+        None s'il n'y a rien à faire. Écrit uniquement sur des copies, jamais sur un original."""
+        from pathlib import Path
+        excel = self._excel_courant
+        points = self._chemin_points_courant
+        if cle == "formater":
+            if not excel or not Path(excel).exists():
+                return None
+            copie = Path(excel).with_name(f"{Path(excel).stem}_mise_en_forme.xlsx")
+
+            def _formater():
+                from generer_classeur import reformatter_excel
+                n = reformatter_excel(Path(excel), copie, on_log=lambda *a, **k: None)
+                return f"Mise en forme : {copie.name} ({n} tableau(x))."
+            return _formater
+        if cle == "lexique":
+            from PySide6.QtWidgets import QFileDialog
+            chemin, _ = QFileDialog.getOpenFileName(
+                self, "Excel corrigé à ajouter au lexique", "", "Classeur Excel (*.xlsx)")
+            if not chemin:
+                return None
+
+            def _lexique():
+                import lexique_reference
+                bilan = lexique_reference.ajouter_au_lexique(Path(chemin))
+                return f"Lexique : {bilan['ajoutees']} forme(s) nouvelle(s) sur {bilan['formes']}."
+            return _lexique
+        if cle == "auditer":
+            if not points:
+                return None
+
+            def _auditer():
+                return self._auditer_points(points)
+            return _auditer
+        if cle == "comparer":
+            source = self._source_courante()
+
+            def _comparer():
+                return self._comparer_au_scan(source, excel)
+            return _comparer
+        return None
+
+    def _source_courante(self):
+        # Chemin du document source : relecture en mémoire, sinon l'enveloppe du points.json.
+        import json
+        from pathlib import Path
+        if self._relecture_courante is not None:
+            return self._relecture_courante.enveloppe.get("source")
+        if self._chemin_points_courant and Path(self._chemin_points_courant).exists():
+            env = json.loads(Path(self._chemin_points_courant).read_text(encoding="utf-8"))
+            return env.get("source")
+        return None
+
+    @staticmethod
+    def _auditer_points(chemin_points) -> str:
+        import json
+        from pathlib import Path
+        env = json.loads(Path(chemin_points).read_text(encoding="utf-8"))
+        pts = env.get("points", [])
+        cellules = [p for p in pts if p.get("cellule_excel")]
+        pages = [p for p in pts if not p.get("cellule_excel")]
+        sortes = {}
+        for p in cellules:
+            sortes[p.get("sorte")] = sortes.get(p.get("sorte"), 0) + 1
+        detail = ", ".join(f"{n} {s}" for s, n in sortes.items()) or "aucune"
+        return (f"Audit : {len(cellules)} cellule(s) à vérifier ({detail}), "
+                f"{len(pages)} page(s) signalée(s).")
+
+    @staticmethod
+    def _comparer_au_scan(source, excel) -> str:
+        from pathlib import Path
+        if not source or not Path(source).exists():
+            return "Comparaison au scan : document source introuvable."
+        journal = Path(excel).with_name(f"{Path(excel).stem}.jsonl") if excel else None
+        if journal is None or not journal.exists():
+            journal = Path(excel).with_name(f"{Path(excel).stem}_claude.jsonl") if excel else None
+        if journal is None or not journal.exists():
+            return "Comparaison au scan : journal de lecture introuvable à côté de l'Excel."
+        from pathlib import Path as _P
+
+        from converter import Converter
+        conv = Converter(_P(source), _P(source).parent, on_log=lambda *a, **k: None)
+        rapport = conv.verifier_conversion(reference=source, converti=str(journal))
+        taux = rapport.get("concordance") if isinstance(rapport, dict) else None
+        if taux is not None:
+            return f"Comparaison au scan : concordance {taux * 100:.1f} %."
+        return "Comparaison au scan terminée."
 
     def _choisir_document_a_relire(self) -> None:
         # Écran vide : choisir un _points.json (ou l'Excel à côté duquel il se trouve).

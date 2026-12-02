@@ -167,8 +167,17 @@ class PageTermine(QWidget):
             ligne.addWidget(icone, 0)
             ligne.addLayout(bloc, 1)
             v.addLayout(ligne)
+        self.resultat_outil = QLabel("", carte)
+        self.resultat_outil.setObjectName("temps_detail")
+        self.resultat_outil.setWordWrap(True)
+        self.resultat_outil.setVisible(False)
+        v.addWidget(self.resultat_outil)
         v.addStretch(1)
         return carte
+
+    def afficher_resultat_outil(self, texte: str) -> None:
+        self.resultat_outil.setText(texte or "")
+        self.resultat_outil.setVisible(bool(texte))
 
     # ── Remplissage ──────────────────────────────────────────────────
     def definir_resume(self, resume: dict, points: list) -> None:
