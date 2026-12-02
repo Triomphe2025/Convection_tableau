@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QPushButton, QVBoxLayout, QWidget,
 )
 
-from trios_qt import theme
+from trios_qt import icones, theme
 
 _LIBELLE_ETAT = {"a_voir": "À voir", "garde": "Gardé", "corrige": "Corrigé", "passe": "Passé"}
 
@@ -143,28 +143,55 @@ class PageRelecture(QWidget):
         entete.addWidget(self.bouton_plus, 0)
         v.addLayout(entete)
 
+        c = self._jetons["couleurs"]
         self._scene = QGraphicsScene(self)
         self.vue = QGraphicsView(self._scene, carte)
         self.vue.setObjectName("lecture_vue")
         self.vue.setFixedHeight(180)
         self._pixmap_item = QGraphicsPixmapItem()
         self._scene.addItem(self._pixmap_item)
+        # Miniature de la page entière, à gauche, avec la zone marquée (comme la maquette).
+        self._mini_scene = QGraphicsScene(self)
+        self.miniature = QGraphicsView(self._mini_scene, carte)
+        self.miniature.setObjectName("lecture_mini")
+        self.miniature.setFixedSize(84, 180)
+        self._mini_item = QGraphicsPixmapItem()
+        self._mini_scene.addItem(self._mini_item)
+        rangee_img = QHBoxLayout()
+        rangee_img.setSpacing(10)
+        rangee_img.addWidget(self.miniature, 0)
+        rangee_img.addWidget(self.vue, 1)
+        v.addLayout(rangee_img)
+
         self.message_image = QLabel("", carte)
         self.message_image.setObjectName("temps_detail")
         self.message_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.message_image.setVisible(False)
-        v.addWidget(self.vue)
         v.addWidget(self.message_image)
+
+        self.legende = QLabel(carte)
+        self.legende.setObjectName("temps_detail")
+        self.legende.setText(
+            f'<span style="color:{c["a_relire"]}">▢</span> cellule douteuse &nbsp;&nbsp; '
+            f'<span style="color:{c["texte_natif"]}">┄</span> ligne de comparaison')
+        v.addWidget(self.legende)
 
         self._champs_boite = QHBoxLayout()
         self._champs_boite.setSpacing(10)
         v.addLayout(self._champs_boite)
         self._champs = {}
 
+        rangee_expl = QHBoxLayout()
+        rangee_expl.setSpacing(8)
+        icone_expl = QLabel(carte)
+        icone_expl.setPixmap(icones.charger_icone("info", c["a_relire"], 16).pixmap(16, 16))
+        icone_expl.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.explication = QLabel("", carte)
         self.explication.setObjectName("relecture_explication")
         self.explication.setWordWrap(True)
-        v.addWidget(self.explication)
+        rangee_expl.addWidget(icone_expl, 0)
+        rangee_expl.addWidget(self.explication, 1)
+        v.addLayout(rangee_expl)
 
         actions = QHBoxLayout()
         self.bouton_garder = QPushButton("Garder", carte)
@@ -300,10 +327,43 @@ class PageRelecture(QWidget):
         pixmap = QPixmap(str(chemin))
         self._pixmap_item.setPixmap(pixmap)
         self._taille_image = (pixmap.width() or 1, pixmap.height() or 1)
+        c = self._jetons["couleurs"]
         zone = p.get("zone")
         if zone and zone.get("boite"):
-            self._cadre(zone["boite"], self._jetons["couleurs"]["a_relire"], pointille=False)
-        self._ajuster_vue()
+            self._cadre(self._scene, zone["boite"], c["a_relire"], pointille=False)
+        comp = p.get("zone_comparaison")
+        if comp and comp.get("boite"):
+            self._cadre(self._scene, comp["boite"], c["texte_natif"], pointille=True)
+        self._remplir_miniature(pixmap, zone)
+        self._cadrer_vue(p)
+
+    def _remplir_miniature(self, pixmap, zone) -> None:
+        for it in list(self._mini_scene.items()):
+            if isinstance(it, QGraphicsRectItem):
+                self._mini_scene.removeItem(it)
+        self._mini_item.setPixmap(pixmap)
+        if zone and zone.get("boite"):
+            self._cadre(self._mini_scene, zone["boite"], self._jetons["couleurs"]["a_relire"],
+                        pointille=False)
+        if not self._mini_item.pixmap().isNull():
+            self.miniature.fitInView(self._mini_item, Qt.AspectRatioMode.KeepAspectRatio)
+
+    def _cadrer_vue(self, p) -> None:
+        # Extrait zoomé sur la cellule (≈ 8 lignes centrées) ; page entière sans zone connue.
+        if self._pixmap_item.pixmap().isNull():
+            return
+        zone = p.get("zone")
+        largeur, hauteur = self._taille_image
+        if not (zone and zone.get("boite")):
+            self.vue.fitInView(self._pixmap_item, Qt.AspectRatioMode.KeepAspectRatio)
+            return
+        _, y0, _, y1 = zone["boite"]
+        demi = max(y1 - y0, 0.01) * 4          # ≈ 8 lignes autour de la cellule
+        centre = (y0 + y1) / 2
+        haut = max(0.0, centre - demi)
+        bas = min(1.0, centre + demi)
+        self.vue.fitInView(QRectF(0, haut * hauteur, largeur, (bas - haut) * hauteur),
+                           Qt.AspectRatioMode.KeepAspectRatio)
 
     def image_prete(self, page, chemin) -> None:
         """Appelée (fil UI) quand une image régénérée est prête ; affichée si c'est le point vu."""
@@ -314,7 +374,7 @@ class PageRelecture(QWidget):
                     self._scene.removeItem(it)
             self._afficher_image(chemin, p)
 
-    def _cadre(self, boite01, couleur, pointille):
+    def _cadre(self, scene, boite01, couleur, pointille):
         largeur, hauteur = self._taille_image
         x0, y0, x1, y1 = boite01
         rect = QGraphicsRectItem(QRectF(x0 * largeur, y0 * hauteur,
@@ -323,11 +383,16 @@ class PageRelecture(QWidget):
         if pointille:
             stylo.setStyle(Qt.PenStyle.DashLine)
         rect.setPen(stylo)
-        self._scene.addItem(rect)
+        scene.addItem(rect)
 
-    def _ajuster_vue(self) -> None:
-        if not self._pixmap_item.pixmap().isNull():
-            self.vue.fitInView(self._pixmap_item, Qt.AspectRatioMode.KeepAspectRatio)
+    def resizeEvent(self, e):
+        # fitInView dépend de la taille de la vue : on recadre quand elle est enfin connue.
+        super().resizeEvent(e)
+        p = self._point_courant()
+        if p is not None and not self._pixmap_item.pixmap().isNull():
+            self._cadrer_vue(p)
+            if not self._mini_item.pixmap().isNull():
+                self.miniature.fitInView(self._mini_item, Qt.AspectRatioMode.KeepAspectRatio)
 
     def _zoomer(self, delta: float) -> None:
         self._zoom = max(0.5, min(4.0, self._zoom + delta))
