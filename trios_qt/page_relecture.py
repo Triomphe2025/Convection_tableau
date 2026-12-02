@@ -25,6 +25,7 @@ class PageRelecture(QWidget):
 
     enregistre = Signal(bool)        # True = enregistré, False = classeur verrouillé
     points_changes = Signal()        # pour le compteur de la barre latérale
+    ouvrir_demande = Signal()        # écran vide : « Ouvrir un document à relire »
 
     def __init__(self, jetons: dict | None = None, parent=None):
         super().__init__(parent)
@@ -40,15 +41,43 @@ class PageRelecture(QWidget):
         self._construire()
 
     def _construire(self) -> None:
+        from PySide6.QtWidgets import QStackedWidget
         colonne = QVBoxLayout(self)
         colonne.setContentsMargins(28, 22, 28, 18)
         colonne.setSpacing(12)
         colonne.addWidget(self._entete())
-        centre = QHBoxLayout()
+        self._contenu = QWidget(self)
+        centre = QHBoxLayout(self._contenu)
+        centre.setContentsMargins(0, 0, 0, 0)
         centre.setSpacing(16)
         centre.addWidget(self._liste(), 0)
         centre.addWidget(self._carte_centre(), 1)
-        colonne.addLayout(centre, 1)
+        self._vide = self._construire_vide()
+        self._pile_centre = QStackedWidget(self)
+        self._pile_centre.addWidget(self._vide)
+        self._pile_centre.addWidget(self._contenu)
+        colonne.addWidget(self._pile_centre, 1)
+        self._pile_centre.setCurrentWidget(self._vide)   # écran vide tant qu'aucun document
+
+    def _construire_vide(self) -> QWidget:
+        w = QWidget(self)
+        v = QVBoxLayout(w)
+        v.addStretch(1)
+        hint = QLabel("Aucun document en relecture.", w)
+        hint.setObjectName("temps_detail")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(hint)
+        self.bouton_ouvrir = QPushButton("Ouvrir un document à relire", w)
+        self.bouton_ouvrir.setObjectName("bouton_lancer")
+        self.bouton_ouvrir.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.bouton_ouvrir.clicked.connect(self.ouvrir_demande.emit)
+        rang = QHBoxLayout()
+        rang.addStretch(1)
+        rang.addWidget(self.bouton_ouvrir)
+        rang.addStretch(1)
+        v.addLayout(rang)
+        v.addStretch(1)
+        return w
 
     def _entete(self) -> QWidget:
         cadre = QWidget(self)
@@ -171,6 +200,7 @@ class PageRelecture(QWidget):
             self._image_de_page = image_de_page
         if retenir_lexique is not None:
             self._retenir_lexique = retenir_lexique
+        self._pile_centre.setCurrentWidget(self._contenu)   # on quitte l'écran vide
         self.titre.setText(f"Relecture · {relecture.enveloppe.get('document', '')}")
         # Seuls les points de cellule sont relus ici (les points de page n'ont pas de cellule).
         self._points = [p for p in relecture.points() if p.get("cellule_excel")]

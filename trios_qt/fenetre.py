@@ -163,10 +163,11 @@ class FenetrePrincipale(QWidget):
             self._controleur.reprendre()
 
     def _sur_evenement_fenetre(self, e) -> None:
-        # Fin d'un document : retenir le chemin des points pour « Voir le résumé » / « Relire ».
+        # Fin d'un document : retenir le chemin des points et rafraîchir le compteur de Relecture.
         import evenements as ev
         if e.type == ev.FIN and getattr(e, "points", None):
             self._chemin_points_courant = e.points
+            self.maj_compteur_relecture()
 
     def _montrer_mini(self) -> None:
         # Bouton « Mini-fenêtre » : ouvre la mini (toujours au premier plan) et réduit la fenêtre.
@@ -237,6 +238,7 @@ class FenetrePrincipale(QWidget):
         disposition.addWidget(self.page_relecture, 1)
         self.page_relecture.points_changes.connect(self.maj_compteur_relecture)
         self.page_relecture.enregistre.connect(lambda _ok: self.maj_compteur_relecture())
+        self.page_relecture.ouvrir_demande.connect(self._choisir_document_a_relire)
 
     # ── Branchements Terminé / Relecture (étape 5) ───────────────────────
     def _voir_resume(self) -> None:
@@ -262,6 +264,19 @@ class FenetrePrincipale(QWidget):
         self.maj_compteur_relecture()
         self.aller_a("relecture")
 
+    def _choisir_document_a_relire(self) -> None:
+        # Écran vide : choisir un _points.json (ou l'Excel à côté duquel il se trouve).
+        import relecture_modele as rm
+        from PySide6.QtWidgets import QFileDialog
+        chemin, _ = QFileDialog.getOpenFileName(
+            self, "Ouvrir un document à relire", "",
+            "Points de relecture (*_points.json);;Classeur Excel (*.xlsx)")
+        if not chemin:
+            return
+        points = rm.points_pour(chemin)
+        if points is not None:
+            self.ouvrir_relecture(str(points))
+
     def ouvrir_termine_depuis(self, chemin_points) -> None:
         """Construit un résumé minimal depuis le points.json et affiche l'écran Terminé."""
         import json
@@ -274,8 +289,14 @@ class FenetrePrincipale(QWidget):
         self.aller_a("termine")
 
     def maj_compteur_relecture(self) -> None:
-        n = (self._relecture_courante.a_voir() if self._relecture_courante is not None
-             else self._points_a_relire)
+        # Compteur = points de cellule encore « À voir » (les mêmes que la liste de Relecture).
+        import relecture_modele as rm
+        if self._relecture_courante is not None:
+            n = self._relecture_courante.a_voir_cellules()
+        elif self._chemin_points_courant:
+            n = rm.compter_a_voir_cellules(self._chemin_points_courant)
+        else:
+            n = self._points_a_relire
         pastille = getattr(self, "pastilles", {}).get("nav_relecture")
         if pastille is not None:
             pastille.setText(str(n))

@@ -24,6 +24,22 @@ class VerrouError(Exception):
     """Le classeur est verrouillé (probablement ouvert dans Excel) : écriture impossible."""
 
 
+def compter_a_voir_cellules(source) -> int:
+    """Points de cellule encore « À voir » d'un points.json (chemin ou enveloppe déjà lue)."""
+    env = source if isinstance(source, dict) else json.loads(Path(source).read_text("utf-8"))
+    return sum(1 for p in env.get("points", [])
+               if p.get("cellule_excel") and p.get("etat") == A_VOIR)
+
+
+def points_pour(chemin):
+    """Le `<nom>_points.json` d'un chemin donné (un .json tel quel, sinon le frère d'un Excel)."""
+    p = Path(chemin)
+    if p.suffix.lower() == ".json":
+        return p
+    frere = p.with_name(f"{p.stem}_points.json")
+    return frere if frere.exists() else None
+
+
 class Relecture:
     """État de relecture d'un document, persisté dans son `<nom>_points.json`."""
 
@@ -49,6 +65,10 @@ class Relecture:
 
     def a_voir(self) -> int:
         return sum(1 for p in self.points() if p.get("etat") == A_VOIR)
+
+    def a_voir_cellules(self) -> int:
+        return sum(1 for p in self.points()
+                   if p.get("cellule_excel") and p.get("etat") == A_VOIR)
 
     def traites(self) -> int:
         return sum(1 for p in self.points() if p.get("etat") != A_VOIR)
