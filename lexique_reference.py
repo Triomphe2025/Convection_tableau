@@ -102,6 +102,33 @@ def ajouter_au_lexique(source: Path, dossier: Optional[Path] = None,
             'remplace': remplacer}
 
 
+def retenir_forme(colonne, valeur_lue, valeur_retenue, dossier: Optional[Path] = None) -> Path:
+    """Ajoute une forme validée à la relecture au lexique de l'utilisateur (feuille « Listing »
+    d'un classeur à part, relu par le lexique) ; trace (colonne, lue, retenue) dans « Retenues ».
+    Le dictionnaire de données n'est jamais touché. Rien n'est ajouté sans valeur retenue."""
+    import openpyxl
+    valeur = (str(valeur_retenue) if valeur_retenue is not None else "").strip()
+    if not valeur:
+        return None
+    dossier = Path(dossier or Config.QUALITE_LEXIQUE_DOSSIER)
+    dossier.mkdir(parents=True, exist_ok=True)
+    cible = dossier / "lexique_utilisateur.xlsx"
+    feuille = Config.QUALITE_LEXIQUE_FEUILLE
+    wb = openpyxl.load_workbook(cible) if cible.exists() else openpyxl.Workbook()
+    if "Sheet" in wb.sheetnames and wb["Sheet"].max_row == 1 and wb["Sheet"].max_column == 1:
+        wb.remove(wb["Sheet"])
+    listing = wb[feuille] if feuille in wb.sheetnames else wb.create_sheet(feuille)
+    deja = {str(c.value).strip() for col in listing.iter_cols() for c in col if c.value}
+    if valeur not in deja:
+        listing.append([valeur])                       # une forme par cellule, lue par le lexique
+    trace = wb["Retenues"] if "Retenues" in wb.sheetnames else wb.create_sheet("Retenues")
+    if trace.max_row == 1 and trace.cell(row=1, column=1).value is None:
+        trace.append(["colonne", "valeur_lue", "valeur_retenue", "date"])
+    trace.append([str(colonne or ""), str(valeur_lue or ""), valeur, date.today().isoformat()])
+    wb.save(cible)
+    return cible
+
+
 def compiler_lexique(dossier: Path, sortie: Path, feuille: Optional[str] = None) -> Dict:
     """Formes des classeurs de référence, par classeur (nom, empreinte), dans un fichier JSON
     embarqué dans l'exe : l'exe n'a pas besoin des Excel pour avoir le lexique."""

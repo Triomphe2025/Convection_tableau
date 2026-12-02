@@ -284,7 +284,8 @@ class FenetrePrincipale(QWidget):
         if image_de_page is None:
             image_de_page = self._fournir_image_relecture(self._relecture_courante)
         self.page_relecture.definir_relecture(self._relecture_courante,
-                                              image_de_page=image_de_page)
+                                              image_de_page=image_de_page,
+                                              retenir_lexique=self._retenir_dans_lexique)
         self.maj_compteur_relecture()
         self.aller_a("relecture")
 
@@ -313,6 +314,15 @@ class FenetrePrincipale(QWidget):
             self._regenerer_image(src, int(page), cache)
             return None
         return fournir
+
+    @staticmethod
+    def _retenir_dans_lexique(colonne, valeur_lue, valeur_retenue) -> None:
+        # Ajoute la forme validée au lexique (code existant) ; ne jamais faire échouer l'écran.
+        try:
+            import lexique_reference
+            lexique_reference.retenir_forme(colonne, valeur_lue, valeur_retenue)
+        except Exception:
+            pass
 
     def _regenerer_image(self, source, page, dest) -> None:
         from PySide6.QtCore import QThreadPool

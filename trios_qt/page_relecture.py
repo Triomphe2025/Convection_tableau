@@ -33,7 +33,7 @@ class PageRelecture(QWidget):
         self._jetons = jetons or theme.charger_jetons()
         self._relecture = None
         self._image_de_page = lambda page: None
-        self._retenir_lexique = lambda valeur: None
+        self._retenir_lexique = lambda *a: None   # (colonne, valeur_lue, valeur_retenue)
         self._points = []
         self._courant = -1
         self._taille_image = (1, 1)
@@ -347,7 +347,9 @@ class PageRelecture(QWidget):
     def garder(self) -> None:
         p = self._point_courant()
         if p and self._relecture:
-            self._relecture.appliquer(p["id"], self._valeurs_tapees())
+            valeurs = self._valeurs_tapees()
+            self._relecture.appliquer(p["id"], valeurs)
+            self._retenir(p, valeurs.get(p.get("colonne"), p.get("valeur")))
             self._apres_decision()
 
     def remplacer(self) -> None:
@@ -357,9 +359,13 @@ class PageRelecture(QWidget):
         valeurs = self._valeurs_tapees()
         valeurs[p.get("colonne")] = p["suggestion"]
         self._relecture.appliquer(p["id"], valeurs)
-        if self.case_lexique.isChecked() and p.get("colonne"):
-            self._retenir_lexique(p["suggestion"])
+        self._retenir(p, p["suggestion"])
         self._apres_decision()
+
+    def _retenir(self, p, valeur_retenue) -> None:
+        # « Retenir dans le lexique » : la forme validée (gardée ou corrigée) pour la cohérence.
+        if self.case_lexique.isChecked() and p.get("colonne"):
+            self._retenir_lexique(p.get("colonne"), p.get("valeur"), valeur_retenue)
 
     def passer(self) -> None:
         p = self._point_courant()
