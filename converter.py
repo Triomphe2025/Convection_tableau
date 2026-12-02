@@ -468,7 +468,8 @@ class Converter:
         etat = 'arretee' if self._est_annule() else 'terminee'
         if etat == 'terminee':
             self._ecrire_statistiques(ocr_results)
-        chemin_points = self._ecrire_points(dispo_excel, excel_path, etat)
+        resume = self._resume_conversion(ocr_results, ok)
+        chemin_points = self._ecrire_points(dispo_excel, excel_path, etat, resume)
         self._emettre(ev.FIN, total=ok, etat=etat, points=chemin_points)
         return {
             'tableaux':    ok,
@@ -511,7 +512,18 @@ class Converter:
         except Exception as exc:
             self._log(f"  ⚠ statistiques de lecture non écrites : {exc}")
 
-    def _ecrire_points(self, dispo, excel_path, etat) -> Optional[str]:
+    def _resume_conversion(self, ocr_results, tableaux) -> Optional[dict]:
+        """Chiffres de fin de conversion pour l'enveloppe du points.json ; ne lève jamais."""
+        try:
+            import resume_termine
+            return resume_termine.construire_resume(
+                self.word_file.name, ocr_results, tableaux,
+                round(time.monotonic() - self._t0, 1))
+        except Exception as exc:
+            self._log(f"  ⚠ résumé de conversion non calculé : {exc}")
+            return None
+
+    def _ecrire_points(self, dispo, excel_path, etat, resume=None) -> Optional[str]:
         """Écrit <nom>_points.json (points à relire : cellules colorées + pages signalées) à
         côté de l'Excel, sur terminee comme sur arretee (points des pages déjà lues). Toute la
         collecte est dans points_relire ; ne fait JAMAIS échouer la conversion."""
@@ -530,7 +542,7 @@ class Converter:
                 dispo['valides'], ws, debuts=dispo.get('debuts'),
                 document=self.word_file.stem, empreinte=empreinte, excel=str(excel_path),
                 type_doc=getattr(self.template, 'name', ''), modele=Config.CLAUDE_OCR_MODEL,
-                arrete=(etat == 'arretee'), source=str(self.word_file))
+                arrete=(etat == 'arretee'), source=str(self.word_file), resume=resume)
             chemin = excel_path.with_name(f"{excel_path.stem}_points.json")
             points_relire.ecrire(objet, chemin)
             self._log(f"  points à relire : {len(objet['points'])} dans {chemin.name}")

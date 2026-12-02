@@ -2,6 +2,42 @@
 ton attention » du résumé de conversion + des points à relire. Aucune lecture de fichier, aucun Qt.
 """
 
+# detection_method → nature affichée (les autres, dont log-replay, ne comptent pas).
+_NATURE_PAR_METHODE = {
+    "claude-vision": "scan", "tesseract": "scan", "ollama": "scan", "hybrid": "scan",
+    "pdf": "vectoriel", "pdf-grille": "vectoriel",
+}
+
+
+def construire_resume(fichier, ocr_results, tableaux, secondes) -> dict:
+    """Chiffres de fin de conversion, dérivés des résultats OCR, pour l'écran Terminé et
+    l'enveloppe du points.json (pas de lecture de fichier). Coût via CLAUDE_PRIX_MODELES."""
+    from config import Config
+    resultats = ocr_results or []
+    natures = {}
+    cout = 0.0
+    cache = 0
+    for r in resultats:
+        nat = _NATURE_PAR_METHODE.get((r.get("detection_method") or "").lower())
+        if nat:
+            natures[nat] = natures.get(nat, 0) + 1
+        if r.get("lecture_cache"):
+            cache += 1
+        usage = r.get("api_usage") or {}
+        prix = Config.CLAUDE_PRIX_MODELES.get(usage.get("model"))
+        if prix:
+            cout += (usage.get("input_tokens", 0) or 0) * prix[0] / 1e6
+            cout += (usage.get("output_tokens", 0) or 0) * prix[1] / 1e6
+    return {
+        "fichier": fichier,
+        "tableaux": tableaux,
+        "pages_total": len(resultats),
+        "natures": natures,
+        "duree_s": secondes,
+        "cout_usd": round(cout, 6),
+        "pages_servies_cache": cache,
+    }
+
 
 def cout_fr(usd) -> str:
     return f"{float(usd or 0):.2f} $".replace(".", ",")

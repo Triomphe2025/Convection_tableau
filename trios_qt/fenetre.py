@@ -343,7 +343,10 @@ class FenetrePrincipale(QWidget):
         points = env.get("points", [])
         self._excel_courant = env.get("excel") or None
         fichier = env.get("document") or Path(env.get("excel", "")).stem
-        self.page_termine.definir_resume({"fichier": fichier}, points)
+        # Chiffres réels enregistrés à la fin de conversion ; repli sur le seul nom de fichier.
+        resume = dict(env.get("resume") or {})
+        resume.setdefault("fichier", fichier)
+        self.page_termine.definir_resume(resume, points)
         self.aller_a("termine")
 
     def maj_compteur_relecture(self) -> None:
