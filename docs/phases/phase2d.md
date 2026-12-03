@@ -129,3 +129,39 @@ flake8 propre avant chaque commit ; mêmes Excel à la conversion ; clé API et 
 du dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais uniquement sur des
 copies). Plan d'abord, puis rapport : tests avec leurs 3 sorties, captures côte à côte, et pour
 le point A1 le contenu de la cellule et de son commentaire avant et après.
+
+## Retouches 2D-bis
+
+Contexte : vérification par l'écran (fenêtre réelle, ouvrir_relecture, champs tapés, enregistrer
+puis relecture du classeur avec openpyxl) sur un classeur et un points.json factices. Emplacement
+du lexique (A8) validé, zoom validé. Règle tests d'abord habituelle (3 preuves), tests par l'écran.
+
+1. [test] BUG GRAVE — deux points sur la même ligne (ex. C5 et D5) : taper une valeur dans C5,
+   valider, puis Garder D5, puis UN SEUL Enregistrer → aujourd'hui C5 revient à l'ancienne valeur
+   fausse, sans orange, avec le commentaire « corrigé ». Cause : la décision sur D5 réécrit toute
+   la ligne avec les valeurs affichées avant la correction de C5.
+   À faire : n'écrire, pour un point, que les cellules que l'utilisateur a réellement modifiées
+   dans CE point (comparées à la valeur affichée à l'ouverture du point), et ne jamais écrire
+   une cellule qui appartient à un autre point (c'est la décision de cet autre point qui compte).
+   Quand on affiche la ligne d'un point, montrer pour les cellules des autres points déjà décidés
+   leur valeur retenue, pas l'ancienne.
+   Tests : ce scénario exact, puis le même dans l'autre ordre (D5 d'abord), puis avec une
+   correction tapée sur les deux cellules.
+2. [test] Enregistrer plusieurs fois : un point déjà écrit dans l'Excel est marqué (par exemple
+   « ecrit_le ») et n'est plus retraité aux enregistrements suivants : pas de deuxième ligne
+   « Relu le… » dans le commentaire, et le garde-fou ne le repasse pas en « À voir ». Le garde-fou
+   ne s'applique qu'aux points pas encore écrits. Si l'utilisateur rechange la décision d'un point
+   déjà écrit, il est réécrit une fois, avec une nouvelle ligne de commentaire.
+   Test : taper C5 → Enregistrer → Garder D5 → Enregistrer → Enregistrer : C5 garde la valeur
+   tapée et reste « Corrigé », D5 « Gardé », une seule ligne « Relu le… » par cellule.
+3. [test] Mise en page : à la taille 1360 x 880, avec des valeurs de 40 caractères, rien ne sort
+   de la fenêtre (le bouton Enregistrer, le zoom et la case « Retenir dans le lexique » restent
+   visibles). Libellés des boutons raccourcis avec « … » au-delà d'environ 20 caractères, valeur
+   complète en infobulle. Liste des points : texte non tronqué (retour à la ligne) et pastille
+   orange comme la maquette.
+
+Règles habituelles (branche interface-qt poussée en sauvegarde, jamais main ; tests verts et
+flake8 propre avant chaque commit ; mêmes Excel à la conversion ; clé API et données client hors
+du dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais uniquement sur des
+copies). Plan d'abord. Rapport : tests avec leurs 3 sorties, et pour les points 1 et 2 le contenu
+de C5 et D5 (valeur, fond, commentaire) après chaque enregistrement.

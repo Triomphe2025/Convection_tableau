@@ -120,6 +120,37 @@ class Relecture:
         except Exception:
             return []
 
+    def valeurs_retenues_voisines(self, point: dict) -> dict:
+        """{colonne: valeur retenue} des autres points DÉJÀ DÉCIDÉS de la même ligne — pour
+        afficher leur valeur retenue (pas l'ancienne) quand on ouvre un point voisin."""
+        from openpyxl.utils.cell import coordinate_to_tuple
+        coord = point.get("cellule_excel")
+        if not coord:
+            return {}
+        try:
+            rangee = coordinate_to_tuple(coord)[0]
+        except Exception:
+            return {}
+        res = {}
+        for autre in self.points():
+            if autre is point or not autre.get("cellule_excel"):
+                continue
+            if autre.get("etat") == A_VOIR:
+                continue
+            try:
+                if coordinate_to_tuple(autre["cellule_excel"])[0] != rangee:
+                    continue
+            except Exception:
+                continue
+            col = autre.get("colonne")
+            if not col:
+                continue
+            if autre.get("etat") == CORRIGE and autre.get("valeur_corrigee") is not None:
+                res[col] = str(autre["valeur_corrigee"])
+            else:
+                res[col] = "" if autre.get("valeur") is None else str(autre["valeur"])
+        return res
+
     def ligne_du_point(self, point: dict, feuille: str = "Borniers"):
         """(colonnes, valeurs) de la ligne entière du point, lue dans l'Excel ; ([], []) sinon."""
         coord = point.get("cellule_excel")
@@ -161,6 +192,7 @@ class Relecture:
         wb = load_workbook(chemin)
         ws = wb[feuille] if feuille in wb.sheetnames else wb.active
         cols = self.colonnes()
+        proprietaires = self._proprietaires()
         date = datetime.now().strftime("%d/%m/%Y")
         conflits, ecrites = [], 0
         for p in self.points():
@@ -178,7 +210,7 @@ class Relecture:
             corrige = p.get("etat") == CORRIGE and p.get("valeur_corrigee") is not None
             if corrige:
                 cellule.value = p["valeur_corrigee"]
-            self._ecrire_autres_cellules(ws, cols, p, coord)
+            self._ecrire_autres_cellules(ws, cols, p, coord, proprietaires)
             cellule.fill = self._fond_de_la_ligne(ws, cols, coord)
             marque = (f"corrigé, lu à l'origine : {origine}" if corrige else "gardé")
             ancien = cellule.comment.text + "\n" if cellule.comment else ""
@@ -193,21 +225,38 @@ class Relecture:
                 "La relecture en cours est conservée.") from exc
         return {"ecrites": ecrites, "conflits": conflits}
 
+    def _proprietaires(self) -> dict:
+        # {(ligne, colonne): id du point} — la cellule d'un point n'est écrite que par ce point.
+        from openpyxl.utils.cell import coordinate_to_tuple
+        res = {}
+        for p in self.points():
+            coord = p.get("cellule_excel")
+            col = p.get("colonne")
+            if not coord or not col:
+                continue
+            try:
+                res[(coordinate_to_tuple(coord)[0], col)] = p.get("id")
+            except Exception:
+                continue
+        return res
+
     @staticmethod
-    def _ecrire_autres_cellules(ws, cols, p, coord) -> None:
-        # Cellules de la ligne (hors cellule douteuse) modifiées à la main : écrites telles quelles
+    def _ecrire_autres_cellules(ws, cols, p, coord, proprietaires=None) -> None:
+        # Seules les cellules modifiées dans CE point (valeurs_ligne) sont écrites ; jamais la
+        # cellule douteuse d'un autre point (sa décision à lui compte).
         from openpyxl.utils.cell import coordinate_to_tuple
         valeurs = p.get("valeurs_ligne") or {}
         if not cols or not valeurs:
             return
+        proprietaires = proprietaires or {}
         rangee = coordinate_to_tuple(coord)[0]
         for k, colonne in enumerate(cols):
             if colonne == p.get("colonne") or colonne not in valeurs:
                 continue
-            cel = ws.cell(row=rangee, column=k + 1)
-            actuelle = "" if cel.value is None else str(cel.value)
-            if actuelle != str(valeurs[colonne]):
-                cel.value = valeurs[colonne]
+            autre = proprietaires.get((rangee, colonne))
+            if autre is not None and autre != p.get("id"):
+                continue
+            ws.cell(row=rangee, column=k + 1).value = valeurs[colonne]
 
     @staticmethod
     def _fond_de_la_ligne(ws, cols, coord):

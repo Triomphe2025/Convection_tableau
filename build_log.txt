@@ -1,0 +1,199 @@
+375 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.8
+376 INFO: Python: 3.14.4
+422 INFO: Platform: Windows-11-10.0.26300-SP0
+422 INFO: Python environment: C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\env
+427 INFO: Removing temporary files and cleaning cache in C:\Users\Triomphe Tchounda\AppData\Local\pyinstaller
+4913 WARNING: Failed to collect submodules for 'anthropic._vendor.httpx_aiohttp' because importing 'anthropic._vendor.httpx_aiohttp' raised: ModuleNotFoundError: No module named 'aiohttp'
+6535 INFO: Module search paths (PYTHONPATH):
+['C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau',
+ 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau',
+ 'C:\\Users\\Triomphe '
+ 'Tchounda\\AppData\\Local\\Programs\\Python\\Python314\\python314.zip',
+ 'C:\\Users\\Triomphe '
+ 'Tchounda\\AppData\\Local\\Programs\\Python\\Python314\\DLLs',
+ 'C:\\Users\\Triomphe '
+ 'Tchounda\\AppData\\Local\\Programs\\Python\\Python314\\Lib',
+ 'C:\\Users\\Triomphe Tchounda\\AppData\\Local\\Programs\\Python\\Python314',
+ 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env',
+ 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion '
+ 'Tableau\\env\\Lib\\site-packages',
+ 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion '
+ 'Tableau\\env\\Lib\\site-packages\\win32',
+ 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion '
+ 'Tableau\\env\\Lib\\site-packages\\win32\\lib',
+ 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion '
+ 'Tableau\\env\\Lib\\site-packages\\Pythonwin',
+ 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau']
+7298 INFO: Appending 'datas' from .spec
+7299 INFO: checking Analysis
+7299 INFO: Building Analysis because Analysis-00.toc is non existent
+7299 INFO: Looking for Python shared library...
+7299 INFO: Using Python shared library: C:\Users\Triomphe Tchounda\AppData\Local\Programs\Python\Python314\python314.dll
+7299 INFO: Running Analysis Analysis-00.toc
+7299 INFO: Target bytecode optimization level: 0
+7299 INFO: Initializing module dependency graph...
+7301 INFO: Initializing module graph hook caches...
+7546 INFO: Analyzing modules for base_library.zip ...
+9798 INFO: Processing standard module hook 'hook-math.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+12080 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+12984 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+19483 INFO: Processing standard module hook 'hook-difflib.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+19522 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+20961 INFO: Caching module dependency graph...
+21077 INFO: Analyzing C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\interface.py
+22219 INFO: Processing pre-find-module-path hook 'hook-tkinter.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+22224 INFO: TclTkInfo: initializing cached Tcl/Tk info...
+23636 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+24630 INFO: Processing standard module hook 'hook-cv2.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+26444 INFO: Processing standard module hook 'hook-numpy.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+28875 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+29158 INFO: Processing standard module hook 'hook-xml.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+29954 INFO: Processing standard module hook 'hook-sysconfig.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+29978 INFO: Processing standard module hook 'hook-_ctypes.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+32660 INFO: Processing standard module hook 'hook-platform.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+34440 INFO: Processing standard module hook 'hook-webbrowser.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+34586 INFO: Processing standard module hook 'hook-psutil.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+36645 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+36650 INFO: SetuptoolsInfo: initializing cached setuptools info...
+39507 INFO: Processing standard module hook 'hook-charset_normalizer.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+40504 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+40613 INFO: Processing standard module hook 'hook-PIL.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+40941 INFO: Processing standard module hook 'hook-PIL.Image.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+41546 INFO: Processing standard module hook 'hook-xml.etree.cElementTree.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+41805 INFO: Processing standard module hook 'hook-xml.dom.domreg.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+42927 INFO: Processing standard module hook 'hook-PIL.ImageFilter.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+43664 INFO: Processing standard module hook 'hook-pandas.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+46790 INFO: Processing standard module hook 'hook-zoneinfo.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+47509 INFO: Processing standard module hook 'hook-scipy.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+48487 INFO: Processing standard module hook 'hook-pytest.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+49119 INFO: Processing standard module hook 'hook-pygments.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+51397 INFO: Processing standard module hook 'hook-py.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+52852 INFO: Processing pre-safe-import-module hook 'hook-tomli.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+52853 INFO: Setuptools: 'tomli' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.tomli'!
+52873 INFO: Processing standard module hook 'hook-setuptools.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+52919 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+53013 INFO: Processing pre-safe-import-module hook 'hook-jaraco.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+53016 INFO: Setuptools: 'jaraco' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.jaraco'!
+53045 INFO: Processing pre-safe-import-module hook 'hook-more_itertools.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+53047 INFO: Setuptools: 'more_itertools' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.more_itertools'!
+54527 INFO: Processing standard module hook 'hook-setuptools._vendor.jaraco.text.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+54532 INFO: Processing pre-safe-import-module hook 'hook-importlib_resources.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+54560 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+54563 INFO: Setuptools: 'backports' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.backports'!
+55108 INFO: Processing pre-safe-import-module hook 'hook-importlib_metadata.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+55110 INFO: Setuptools: 'importlib_metadata' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.importlib_metadata'!
+55188 INFO: Processing standard module hook 'hook-setuptools._vendor.importlib_metadata.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+55335 INFO: Processing pre-safe-import-module hook 'hook-zipp.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+55337 INFO: Setuptools: 'zipp' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.zipp'!
+58084 INFO: Processing pre-safe-import-module hook 'hook-wheel.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+58087 INFO: Setuptools: 'wheel' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.wheel'!
+60982 INFO: Processing standard module hook 'hook-pkg_resources.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+61920 INFO: Processing pre-safe-import-module hook 'hook-platformdirs.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+61922 INFO: Setuptools: 'platformdirs' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.platformdirs'!
+64667 INFO: Processing standard module hook 'hook-scipy.linalg.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+65157 INFO: Processing standard module hook 'hook-scipy.special._ufuncs.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+69117 INFO: Processing standard module hook 'hook-scipy.spatial._ckdtree.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+71077 INFO: Processing standard module hook 'hook-scipy.spatial.transform.rotation.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+74006 INFO: Processing standard module hook 'hook-scipy.stats._stats.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+75499 INFO: Processing standard module hook 'hook-scipy.sparse.csgraph.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+78404 INFO: Processing standard module hook 'hook-scipy.special._ellip_harm_2.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+83800 INFO: Processing standard module hook 'hook-pandas.io.formats.style.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+88229 INFO: Processing standard module hook 'hook-numba.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+88288 INFO: Processing standard module hook 'hook-llvmlite.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+96692 INFO: Processing standard module hook 'hook-jinja2.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+101932 INFO: Processing pre-safe-import-module hook 'hook-win32com.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\pre_safe_import_module'
+102120 INFO: Processing standard module hook 'hook-win32com.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+102123 INFO: Processing standard module hook 'hook-pythoncom.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+102280 INFO: Processing standard module hook 'hook-pywintypes.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+108626 INFO: Processing standard module hook 'hook-pandas.plotting.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+110569 INFO: Processing standard module hook 'hook-dateutil.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+111242 INFO: Processing pre-safe-import-module hook 'hook-six.moves.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+113907 INFO: Processing standard module hook 'hook-openpyxl.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+114154 INFO: Processing standard module hook 'hook-lxml.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+114800 INFO: Processing standard module hook 'hook-lxml.etree.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+121524 INFO: Processing standard module hook 'hook-sqlite3.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+122158 INFO: Processing standard module hook 'hook-pandas.io.clipboard.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+122482 INFO: Processing standard module hook 'hook-fsspec.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+126759 INFO: Processing standard module hook 'hook-docx.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+129075 INFO: Processing standard module hook 'hook-pydantic.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+131265 INFO: Processing standard module hook 'hook-rich.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+141013 INFO: Processing standard module hook 'hook-urllib3.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+142615 INFO: Processing standard module hook 'hook-certifi.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+142933 INFO: Processing standard module hook 'hook-anyio.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\env\Lib\site-packages\sympy\testing\runtests.py:283: SyntaxWarning: 'return' in a 'finally' block
+  return p.returncode
+233350 INFO: Processing standard module hook 'hook-skimage.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+233568 INFO: Processing standard module hook 'hook-skimage.morphology.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+233899 INFO: Processing standard module hook 'hook-skimage.draw.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+234772 INFO: Processing standard module hook 'hook-skimage.exposure.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+235781 INFO: Processing standard module hook 'hook-skimage.measure.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+236688 INFO: Processing standard module hook 'hook-skimage.filters.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+239668 INFO: Processing standard module hook 'hook-skimage.data.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+240634 INFO: Processing standard module hook 'hook-shapely.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+241467 INFO: Analyzing hidden import 'PIL._tkinter_finder'
+241471 INFO: Analyzing hidden import 'service_conversion'
+241483 INFO: Analyzing hidden import 'anthropic.lib.bedrock._stream'
+241489 INFO: Analyzing hidden import 'anthropic.lib.sessions'
+241502 INFO: Analyzing hidden import 'anthropic.lib.tools.mcp'
+241536 INFO: Analyzing hidden import 'anthropic.tools'
+241540 INFO: Analyzing hidden import 'anthropic.types.beta.agents'
+241552 INFO: Analyzing hidden import 'anthropic.types.beta.sessions.threads'
+241564 INFO: Processing module hooks (post-graph stage)...
+243697 INFO: Processing standard module hook 'hook-lxml.isoschematron.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+245290 INFO: Processing standard module hook 'hook-skimage.io.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+253868 INFO: Processing standard module hook 'hook-skimage.color.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+256694 INFO: Processing standard module hook 'hook-skimage.transform.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+257877 INFO: Processing standard module hook 'hook-skimage.restoration.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+258927 INFO: Processing standard module hook 'hook-skimage.feature.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+260118 INFO: Processing standard module hook 'hook-imageio.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+262345 INFO: Processing standard module hook 'hook-skimage.metrics.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+267168 INFO: Processing standard module hook 'hook-PIL.SpiderImagePlugin.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+275015 WARNING: Hidden import "scipy.special._cdflib" not found!
+275175 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks'
+277294 INFO: Processing standard module hook 'hook-lxml.objectify.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+277839 INFO: Processing standard module hook 'hook-tzdata.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+278924 INFO: Performing binary vs. data reclassification (1624 entries)
+281461 INFO: Looking for ctypes DLLs
+282941 INFO: Analyzing run-time hooks ...
+282999 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+283011 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+283021 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+283033 INFO: Including run-time hook 'pyi_rth_setuptools.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+283041 INFO: Including run-time hook 'pyi_rth_pkgres.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+283058 INFO: Including run-time hook 'pyi_rth_pywintypes.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\rthooks'
+283064 INFO: Including run-time hook 'pyi_rth_pythoncom.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\rthooks'
+283069 INFO: Including run-time hook 'pyi_rth__tkinter.py' from 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+283384 INFO: Creating base_library.zip...
+283502 INFO: Looking for dynamic libraries
+C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\env\Lib\site-packages\PyInstaller\building\build_main.py:227: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  __import__(package)
+313542 INFO: Extra DLL search directories (AddDllDirectory): ['C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\numpy.libs', 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\shapely.libs', 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\scipy.libs', 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\torch\\lib', 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\pandas.libs', 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\llvmlite.libs', 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\cv2\\../../x64/vc17/bin']
+313548 INFO: Extra DLL search directories (PATH): ['C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\cv2\\../../x64/vc17/bin']
+323518 WARNING: Library not found: could not resolve 'tbb12.dll', dependency of 'C:\\Users\\Triomphe Tchounda\\Downloads\\convertion Tableau\\env\\Lib\\site-packages\\numba\\np\\ufunc\\tbbpool.cp314-win_amd64.pyd'.
+323719 INFO: Warnings written to C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\build\TriosSeconverter\warn-TriosSeconverter.txt
+325432 INFO: Graph cross-reference written to C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\build\TriosSeconverter\xref-TriosSeconverter.html
+325967 INFO: checking PYZ
+325968 INFO: Building PYZ because PYZ-00.toc is non existent
+325968 INFO: Building PYZ (ZlibArchive) C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\build\TriosSeconverter\PYZ-00.pyz
+333942 INFO: Building PYZ (ZlibArchive) C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\build\TriosSeconverter\PYZ-00.pyz completed successfully.
+334278 INFO: checking PKG
+334279 INFO: Building PKG because PKG-00.toc is non existent
+334279 INFO: Building PKG (CArchive) TriosSeconverter.pkg
+334765 INFO: Building PKG (CArchive) TriosSeconverter.pkg completed successfully.
+334768 INFO: Bootloader C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\env\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+334768 INFO: checking EXE
+334768 INFO: Building EXE because EXE-00.toc is non existent
+334768 INFO: Building EXE from EXE-00.toc
+334769 INFO: Copying bootloader EXE to C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\build\TriosSeconverter\TriosSeconverter.exe
+335068 INFO: Copying icon to EXE
+335233 INFO: Copying 0 resources to EXE
+335233 INFO: Embedding manifest in EXE
+335420 INFO: Appending PKG archive to EXE
+335707 INFO: Fixing EXE headers
+337475 INFO: Building EXE from EXE-00.toc completed successfully.
+337516 INFO: checking COLLECT
+337516 INFO: Building COLLECT because COLLECT-00.toc is non existent
+337517 INFO: Removing dir C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\dist\TriosSeconverter
+342226 INFO: Building COLLECT COLLECT-00.toc
+353096 INFO: Building COLLECT COLLECT-00.toc completed successfully.
+353257 INFO: Build complete! The results are available in: C:\Users\Triomphe Tchounda\Downloads\convertion Tableau\dist

@@ -35,6 +35,7 @@ class PageRelecture(QWidget):
         self._image_de_page = lambda page: None
         self._retenir_lexique = lambda *a: None   # (colonne, valeur_lue, valeur_retenue)
         self._points = []
+        self._affichees = {}          # valeurs affichées à l'ouverture du point (ligne de base)
         self._courant = -1
         self._taille_image = (1, 1)
         self._zoom = 1.5
@@ -280,21 +281,28 @@ class PageRelecture(QWidget):
                 w.setParent(None)
                 w.deleteLater()
         self._champs = {}
+        self._affichees = {}
         # Ligne entière lue dans l'Excel (contexte) ; repli sur la seule cellule douteuse.
         colonnes, valeurs = self._relecture.ligne_du_point(p) if self._relecture else ([], [])
         if not colonnes:
             colonnes = [p.get("colonne") or ""]
             valeurs = [str(p.get("valeur") or "")]
+        # Cellules d'autres points déjà décidés : montrer leur valeur retenue, pas l'ancienne.
+        voisines = self._relecture.valeurs_retenues_voisines(p) if self._relecture else {}
         douteuse = p.get("colonne")
         for i, col in enumerate(colonnes):
+            valeur = valeurs[i] if i < len(valeurs) else ""
+            if col != douteuse and col in voisines:
+                valeur = voisines[col]
             bloc = QVBoxLayout()
             lib = QLabel(str(col or ""), self)
             lib.setObjectName("champ_libelle")
-            champ = QLineEdit(valeurs[i] if i < len(valeurs) else "", self)
+            champ = QLineEdit(valeur, self)
             champ.setObjectName("champ_douteux" if col == douteuse else "champ_relecture")
             bloc.addWidget(lib)
             bloc.addWidget(champ)
             self._champs[col] = champ
+            self._affichees[col] = valeur
             cadre = QWidget(self)
             cadre.setLayout(bloc)
             self._champs_boite.addWidget(cadre)
@@ -409,10 +417,14 @@ class PageRelecture(QWidget):
     def _valeurs_tapees(self) -> dict:
         return {col: ch.text() for col, ch in self._champs.items()}
 
+    def _modifiees(self) -> dict:
+        # Seules les cellules que l'utilisateur a réellement changées depuis l'ouverture du point.
+        return {c: t for c, t in self._valeurs_tapees().items() if t != self._affichees.get(c, t)}
+
     def garder(self) -> None:
         p = self._point_courant()
         if p and self._relecture:
-            valeurs = self._valeurs_tapees()
+            valeurs = self._modifiees()
             self._relecture.appliquer(p["id"], valeurs)
             self._retenir(p, valeurs.get(p.get("colonne"), p.get("valeur")))
             self._apres_decision()
@@ -421,7 +433,7 @@ class PageRelecture(QWidget):
         p = self._point_courant()
         if not (p and self._relecture and p.get("suggestion")):
             return   # pas de suggestion : « Remplacer » n'a pas d'effet
-        valeurs = self._valeurs_tapees()
+        valeurs = self._modifiees()
         valeurs[p.get("colonne")] = p["suggestion"]
         self._relecture.appliquer(p["id"], valeurs)
         self._retenir(p, p["suggestion"])
