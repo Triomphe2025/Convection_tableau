@@ -20,6 +20,12 @@ from trios_qt import icones, theme
 _LIBELLE_ETAT = {"a_voir": "À voir", "garde": "Gardé", "corrige": "Corrigé", "passe": "Passé"}
 
 
+def _abreger(valeur, maxi=20):
+    """Valeur raccourcie à maxi caractères avec « … » (la complète va en infobulle)."""
+    v = str(valeur)
+    return v if len(v) <= maxi else v[:maxi] + "…"
+
+
 class PageRelecture(QWidget):
     """Relecture des points d'un document ; definir_relecture(...) la charge."""
 
@@ -111,8 +117,23 @@ class PageRelecture(QWidget):
         self.liste = QListWidget(self)
         self.liste.setObjectName("relecture_liste")
         self.liste.setFixedWidth(260)
+        self.liste.setWordWrap(True)          # texte non tronqué (retour à la ligne, cf. maquette)
         self.liste.currentRowChanged.connect(self._sur_selection)
         return self.liste
+
+    def _pastille(self):
+        # Pastille orange (comme la maquette), à gauche de chaque point.
+        from PySide6.QtCore import Qt as _Qt
+        from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPixmap
+        pm = QPixmap(14, 14)
+        pm.fill(_Qt.GlobalColor.transparent)
+        pe = QPainter(pm)
+        pe.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pe.setBrush(QBrush(QColor(self._jetons["couleurs"]["a_relire"])))
+        pe.setPen(_Qt.PenStyle.NoPen)
+        pe.drawEllipse(2, 2, 10, 10)
+        pe.end()
+        return QIcon(pm)
 
     def _carte_centre(self) -> QFrame:
         carte = QFrame(self)
@@ -234,7 +255,9 @@ class PageRelecture(QWidget):
         self._points = [p for p in relecture.points() if p.get("cellule_excel")]
         self.liste.clear()
         for p in self._points:
-            self.liste.addItem(QListWidgetItem(self._libelle_point(p)))
+            item = QListWidgetItem(self._libelle_point(p))
+            item.setIcon(self._pastille())
+            self.liste.addItem(item)
         self._maj_progres()
         if self._points:
             self.liste.setCurrentRow(0)
@@ -267,11 +290,13 @@ class PageRelecture(QWidget):
         # Libellés avec la valeur (comme la maquette) ; « Remplacer » seulement s'il y a une
         # suggestion (sinon bouton caché et touche R sans effet).
         valeur = "" if p.get("valeur") is None else str(p["valeur"])
-        self.bouton_garder.setText(f"Garder « {valeur} »  Entrée")
+        self.bouton_garder.setText(f"Garder « {_abreger(valeur)} »  Entrée")
+        self.bouton_garder.setToolTip(f"Garder « {valeur} »  Entrée")
         suggestion = p.get("suggestion")
         self.bouton_remplacer.setVisible(bool(suggestion))
         if suggestion:
-            self.bouton_remplacer.setText(f"Remplacer par « {suggestion} »  R")
+            self.bouton_remplacer.setText(f"Remplacer par « {_abreger(suggestion)} »  R")
+            self.bouton_remplacer.setToolTip(f"Remplacer par « {suggestion} »  R")
 
     def _remplir_champs(self, p) -> None:
         while self._champs_boite.count():
