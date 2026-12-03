@@ -179,8 +179,9 @@ class Relecture:
 
     def enregistrer_excel(self, excel=None, feuille: str = "Borniers") -> dict:
         """Écrit les points Gardé/Corrigé ; rend {ecrites, conflits:[id]}. Copie de sauvegarde une
-        seule fois. Garde-fou : une cellule qui ne porte plus sa valeur d'origine (Excel retouché)
-        n'est pas écrite, son point repasse « À voir » et son id est rendu dans conflits."""
+        seule fois. Un point déjà écrit à l'identique (`ecrit_le` + signature) est ignoré (pas de
+        2e « Relu le… »). Garde-fou (points pas encore écrits seulement) : une cellule qui ne porte
+        plus sa valeur d'origine (Excel retouché) n'est pas écrite, son point repasse À voir."""
         from openpyxl import load_workbook
         from openpyxl.comments import Comment
         chemin = Path(excel) if excel else self.chemin_excel()
@@ -199,10 +200,13 @@ class Relecture:
             coord = p.get("cellule_excel")
             if not coord or p.get("etat") not in _TRAITES_AVEC_ECRITURE:
                 continue
+            signature = [p.get("etat"), p.get("valeur_corrigee")]
+            if p.get("ecrit_le") and p.get("ecrit_signature") == signature:
+                continue                             # déjà écrit à l'identique : pas de relecture
             cellule = ws[coord]
             origine = "" if p.get("valeur") is None else str(p["valeur"])
             actuelle = "" if cellule.value is None else str(cellule.value)
-            if actuelle != origine:                 # garde-fou : Excel retouché à la main
+            if not p.get("ecrit_le") and actuelle != origine:   # garde-fou : non écrit + retouché
                 p["etat"] = A_VOIR
                 p.pop("valeur_corrigee", None)
                 conflits.append(p.get("id"))
@@ -215,6 +219,8 @@ class Relecture:
             marque = (f"corrigé, lu à l'origine : {origine}" if corrige else "gardé")
             ancien = cellule.comment.text + "\n" if cellule.comment else ""
             cellule.comment = Comment(f"{ancien}Relu le {date} — {marque}", "Relecture")
+            p["ecrit_le"] = date
+            p["ecrit_signature"] = signature
             ecrites += 1
         self._ecrire()                              # persiste les éventuels retours « À voir »
         try:
