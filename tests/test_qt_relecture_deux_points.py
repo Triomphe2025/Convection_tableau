@@ -111,6 +111,20 @@ class TestDeuxPointsMemeLigne:
         assert ws["D5"].value == "CORR2"
 
 
+class TestFondAvecPointVoisin:
+
+    def test_cellule_corrigee_ne_garde_pas_lorange_du_point_voisin(self, page):
+        # C5 et D5 sont orange (2 points) ; A5/B5 ne sont pas colorées. Après correction, C5 ne
+        # doit pas « reprendre » l'orange de D5 : une cellule d'un autre point n'est pas normale.
+        p = page()
+        p._champs["SIGNAL"].setText("CORR1")
+        p.garder()                 # C5 corrigé → avance sur D5
+        p.garder()                 # D5 gardé
+        p.enregistrer()
+        fond = load_workbook(p._couple[1])["Borniers"]["C5"].fill
+        assert not (fond and fond.patternType)   # plus d'orange (aucun voisin NORMAL coloré)
+
+
 def _simple(tmp_path):
     xlsx = tmp_path / "simple.xlsx"
     wb = Workbook()

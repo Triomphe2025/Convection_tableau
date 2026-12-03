@@ -215,7 +215,7 @@ class Relecture:
             if corrige:
                 cellule.value = p["valeur_corrigee"]
             self._ecrire_autres_cellules(ws, cols, p, coord, proprietaires)
-            cellule.fill = self._fond_de_la_ligne(ws, cols, coord)
+            cellule.fill = self._fond_de_la_ligne(ws, cols, coord, proprietaires)
             marque = (f"corrigé, lu à l'origine : {origine}" if corrige else "gardé")
             ancien = cellule.comment.text + "\n" if cellule.comment else ""
             cellule.comment = Comment(f"{ancien}Relu le {date} — {marque}", "Relecture")
@@ -265,15 +265,17 @@ class Relecture:
             ws.cell(row=rangee, column=k + 1).value = valeurs[colonne]
 
     @staticmethod
-    def _fond_de_la_ligne(ws, cols, coord):
-        # Fond d'une cellule normale (non colorée) de la même ligne ; sinon « aucun fond ».
+    def _fond_de_la_ligne(ws, cols, coord, proprietaires=None):
+        # Fond d'une cellule normale de la même ligne ; une cellule d'un autre point n'est pas
+        # normale (son orange ne doit pas déteindre). Sinon « aucun fond ».
         from copy import copy
 
         from openpyxl.styles import PatternFill
         from openpyxl.utils.cell import coordinate_to_tuple
+        proprietaires = proprietaires or {}
         rangee, col_douteuse = coordinate_to_tuple(coord)
         for k in range(len(cols) or 0):
-            if k + 1 == col_douteuse:
+            if k + 1 == col_douteuse or (rangee, cols[k]) in proprietaires:
                 continue
             fond = ws.cell(row=rangee, column=k + 1).fill
             if fond is not None and fond.patternType:
