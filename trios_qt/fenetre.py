@@ -138,6 +138,7 @@ class FenetrePrincipale(QWidget):
         self.pages["termine"] = self.page_termine
         self._pile.addWidget(self.page_termine)
         self._monter_relecture()
+        self._monter_mise_en_forme()
         self._monter_types()
         self._monter_reglages()
 
@@ -310,6 +311,20 @@ class FenetrePrincipale(QWidget):
         self.page_reglages.modifier_type.connect(self._ouvrir_type)
         self.page_reglages.ajouter_lexique.connect(self._ajouter_au_lexique)
         self.page_reglages.consulter_lexique.connect(self._consulter_lexique)
+
+    def _monter_mise_en_forme(self) -> None:
+        from trios_qt.page_mise_en_forme import PageMiseEnForme
+        page = self.pages["mise_en_forme"]
+        disposition = page.layout()
+        while disposition.count():
+            element = disposition.takeAt(0)
+            widget = element.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        disposition.setContentsMargins(0, 0, 0, 0)
+        self.page_mise_en_forme = PageMiseEnForme(self._jetons)
+        disposition.addWidget(self.page_mise_en_forme, 1)
 
     def _monter_types(self) -> None:
         from trios_qt.page_types import PageTypes
