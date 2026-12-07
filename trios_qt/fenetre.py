@@ -308,6 +308,8 @@ class FenetrePrincipale(QWidget):
         # Types de documents : sous-page atteinte depuis Réglages (hors barre latérale).
         self.page_reglages.gerer_types.connect(lambda: self.aller_a("types"))
         self.page_reglages.modifier_type.connect(self._ouvrir_type)
+        self.page_reglages.ajouter_lexique.connect(self._ajouter_au_lexique)
+        self.page_reglages.consulter_lexique.connect(self._consulter_lexique)
 
     def _monter_types(self) -> None:
         from trios_qt.page_types import PageTypes
@@ -316,10 +318,41 @@ class FenetrePrincipale(QWidget):
         self.pages["types"] = self.page_types
         self._pile.addWidget(self.page_types)
         self.page_types.retour_reglages.connect(lambda: self.aller_a("reglages"))
+        self.page_types.commencer_assistant.connect(self._assistant_type_a_venir)
 
     def _ouvrir_type(self, nom) -> None:
         self.page_types.selectionner_type(nom)
         self.aller_a("types")
+
+    def _ajouter_au_lexique(self) -> None:
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from trios_qt import lexique_actions
+        chemin, _ = QFileDialog.getOpenFileName(
+            self, "Ajouter un Excel corrigé au lexique", "", "Classeurs Excel (*.xlsx)")
+        if not chemin:
+            return
+        _ok, message = lexique_actions.ajouter(chemin)
+        QMessageBox.information(self, "Lexique", message)
+
+    def _consulter_lexique(self) -> None:
+        from pathlib import Path
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QMessageBox
+        from config import Config
+        dossier = Path(Config.QUALITE_LEXIQUE_DOSSIER)
+        if not dossier.exists():
+            QMessageBox.information(
+                self, "Lexique", "Aucun lexique pour l'instant. Ajoute un Excel corrigé "
+                "ou retiens des formes pendant la relecture.")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(dossier)))
+
+    def _assistant_type_a_venir(self) -> None:
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.information(
+            self, "Nouveau type", "L'assistant « créer un type depuis une page exemple » arrive "
+            "bientôt. En attendant : « Nouveau type », ou Dupliquer puis Modifier.")
 
     # ── Branchements Terminé / Relecture (étape 5) ───────────────────────
     def _voir_resume(self) -> None:
