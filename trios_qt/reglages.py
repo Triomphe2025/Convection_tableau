@@ -16,6 +16,7 @@ _CLE_DOSSIER = "convertir/dossier_sortie"
 _CLE_PROFIL_DEFAUT = "lecture/profil_defaut"
 _CLE_MODE_LOT_DEFAUT = "lecture/mode_lot_defaut"
 _CLE_RELIRE_CACHE = "lecture/relire_cache"
+_CLE_MODE_EXPERT = "affichage/mode_expert"
 # _CLE_API : ancien emplacement (clair), lu puis migré, jamais réécrit.
 # _CLE_API_PROTEGEE : blob DPAPI base64 (jamais la clé en clair).
 _CLE_API = "ocr/cle_api"
@@ -70,6 +71,15 @@ def lire_relire_cache():
 
 def ecrire_relire_cache(actif):
     _settings().setValue(_CLE_RELIRE_CACHE, bool(actif))
+
+
+def lire_mode_expert():
+    """Mode expert : moteurs expérimentaux et outils de diagnostic affichés (défaut : False)."""
+    return _settings().value(_CLE_MODE_EXPERT, False, type=bool)
+
+
+def ecrire_mode_expert(actif):
+    _settings().setValue(_CLE_MODE_EXPERT, bool(actif))
 
 
 def lire_cle_api():

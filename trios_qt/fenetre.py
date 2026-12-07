@@ -138,6 +138,7 @@ class FenetrePrincipale(QWidget):
         self.pages["termine"] = self.page_termine
         self._pile.addWidget(self.page_termine)
         self._monter_relecture()
+        self._monter_reglages()
 
         self.page_convertir.lancer_demande.connect(self._lancer_conversion)
         for ecran in (self.page_traitement, self.page_attente_lot):
@@ -286,6 +287,23 @@ class FenetrePrincipale(QWidget):
         self.page_relecture.points_changes.connect(self.maj_compteur_relecture)
         self.page_relecture.enregistre.connect(lambda _ok: self.maj_compteur_relecture())
         self.page_relecture.ouvrir_demande.connect(self._choisir_document_a_relire)
+
+    def _monter_reglages(self) -> None:
+        # Remplace la page générique « reglages » de la barre latérale par l'écran réel.
+        from trios_qt.page_reglages import PageReglages
+        page = self.pages["reglages"]
+        disposition = page.layout()
+        while disposition.count():
+            element = disposition.takeAt(0)
+            widget = element.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        disposition.setContentsMargins(0, 0, 0, 0)
+        self.page_reglages = PageReglages(self._jetons)
+        disposition.addWidget(self.page_reglages, 1)
+        # La carte d'état de clé (barre latérale) suit la clé saisie dans Réglages.
+        self.page_reglages.cle_changee.connect(self._rafraichir_carte_cle)
 
     # ── Branchements Terminé / Relecture (étape 5) ───────────────────────
     def _voir_resume(self) -> None:
