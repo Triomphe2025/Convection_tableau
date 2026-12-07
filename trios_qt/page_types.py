@@ -26,8 +26,6 @@ class PageTypes(QWidget):
     """Écran Types ; charge le registre, affiche le détail, duplique ou renvoie vers l'éditeur."""
 
     retour_reglages = Signal()
-    modifier_type = Signal(str)
-    nouveau_type = Signal()
     commencer_assistant = Signal()
 
     def __init__(self, jetons: dict | None = None, parent=None):
@@ -78,7 +76,7 @@ class PageTypes(QWidget):
         ligne.addLayout(bloc, 1)
         self.bouton_nouveau = QPushButton("Nouveau type", self)
         self.bouton_nouveau.setObjectName("action_principale")
-        self.bouton_nouveau.clicked.connect(self.nouveau_type.emit)
+        self.bouton_nouveau.clicked.connect(lambda: self.nouveau())
         ligne.addWidget(self.bouton_nouveau, 0, Qt.AlignmentFlag.AlignTop)
         return ligne
 
@@ -120,8 +118,7 @@ class PageTypes(QWidget):
         haut.addWidget(self.bouton_dupliquer, 0, Qt.AlignmentFlag.AlignTop)
         self.bouton_modifier = QPushButton("Modifier", cadre)
         self.bouton_modifier.setObjectName("action_secondaire")
-        self.bouton_modifier.clicked.connect(
-            lambda: self._nom_courant and self.modifier_type.emit(self._nom_courant))
+        self.bouton_modifier.clicked.connect(lambda: self.modifier_courant())
         haut.addWidget(self.bouton_modifier, 0, Qt.AlignmentFlag.AlignTop)
         v.addLayout(haut)
 
@@ -335,6 +332,45 @@ class PageTypes(QWidget):
         self._nom_courant = nom
         self.recharger()
         return nom
+
+    # ── Éditeur (Modifier / Nouveau type) ─────────────────────────────
+    def preparer_editeur_modifier(self):
+        """Éditeur pour le type courant : un modèle livré s'édite sous une copie (reste intact)."""
+        import copy
+        base = self._modeles.get(self._nom_courant)
+        if base is None:
+            return None
+        modele = copy.deepcopy(base)
+        if self._gestionnaire.est_livre(base.name):
+            modele.name = self._nom_libre(f"{base.name} (copie)")
+            origine = None
+        else:
+            origine = base.name
+        return self._editeur(modele, origine)
+
+    def preparer_editeur_nouveau(self):
+        from template import TableTemplate
+        modele = TableTemplate(name=self._nom_libre("Nouveau type"), columns=["COL1", "COL2"])
+        return self._editeur(modele, None)
+
+    def _editeur(self, modele, origine):
+        from trios_qt.editeur_type import EditeurType
+        editeur = EditeurType(modele, self._gestionnaire, nom_origine=origine,
+                              jetons=self._jetons, parent=self)
+        editeur.enregistre.connect(self._apres_edition)
+        return editeur
+
+    def modifier_courant(self, ouvrir_fn=None):
+        editeur = self.preparer_editeur_modifier()
+        if editeur is not None:
+            (ouvrir_fn or (lambda e: e.exec()))(editeur)
+
+    def nouveau(self, ouvrir_fn=None):
+        (ouvrir_fn or (lambda e: e.exec()))(self.preparer_editeur_nouveau())
+
+    def _apres_edition(self, nom) -> None:
+        self._nom_courant = nom
+        self.recharger()
 
     def _nom_libre(self, souhaite) -> str:
         noms = set(self._modeles)

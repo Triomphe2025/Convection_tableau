@@ -94,20 +94,27 @@ class TestNavigation:
         p.lien_reglages.click()
         assert recus == [True]
 
-    def test_modifier_emet_le_nom(self, page):
+    def test_modifier_ouvre_l_editeur_sur_une_copie_pour_un_livre(self, page):
         p = page()
-        p.selectionner_type("REPARTITEUR")
-        recus = []
-        p.modifier_type.connect(recus.append)
-        p.bouton_modifier.click()
-        assert recus == ["REPARTITEUR"]
+        p.selectionner_type("Bornier standard")     # modèle livré
+        editeur = p.preparer_editeur_modifier()
+        assert editeur.champ_nom.text() == "Bornier standard (copie)"
 
-    def test_nouveau_type_emet(self, page):
+    def test_nouveau_ouvre_l_editeur(self, page):
         p = page()
-        recus = []
-        p.nouveau_type.connect(lambda: recus.append(True))
-        p.bouton_nouveau.click()
-        assert recus == [True]
+        editeur = p.preparer_editeur_nouveau()
+        assert "Nouveau type" in editeur.champ_nom.text()
+
+    def test_apres_edition_le_type_apparait_dans_la_liste(self, page):
+        p = page()
+        p.selectionner_type("Bornier standard")
+
+        def _ouvrir(editeur):
+            editeur.champ_nom.setText("Issu de l'éditeur")
+            editeur.enregistrer()
+
+        p.modifier_courant(ouvrir_fn=_ouvrir)
+        assert "Issu de l'éditeur" in p.items_types
 
     def test_commencer_assistant_emet(self, page):
         p = page()
