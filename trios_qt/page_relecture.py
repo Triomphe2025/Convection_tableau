@@ -12,7 +12,7 @@ from PySide6.QtGui import QBrush, QColor, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame, QGraphicsPixmapItem, QGraphicsRectItem, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QProgressBar,
-    QPushButton, QVBoxLayout, QWidget,
+    QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from trios_qt import icones, theme
@@ -94,6 +94,9 @@ class PageRelecture(QWidget):
         ligne = QHBoxLayout()
         self.titre = QLabel("Relecture", cadre)
         self.titre.setObjectName("titre_ecran")
+        # Le titre ne doit pas élargir la fenêtre quand le nom du document est long : il peut
+        # rétrécir (texte élidé + nom complet en infobulle, posés dans definir_relecture).
+        self.titre.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         ligne.addWidget(self.titre, 1)
         self.bouton_enregistrer = QPushButton("Enregistrer dans l'Excel", cadre)
         self.bouton_enregistrer.setObjectName("action_secondaire")
@@ -238,6 +241,7 @@ class PageRelecture(QWidget):
         aide = QLabel("Entrée garder · R remplacer · Tab cellule suivante · "
                       "Ctrl+↓ point suivant · Échap passer", carte)
         aide.setObjectName("temps_detail")
+        aide.setWordWrap(True)   # passe à la ligne au lieu de forcer la largeur de la fenêtre
         v.addWidget(aide)
         v.addStretch(1)
         return carte
@@ -250,7 +254,9 @@ class PageRelecture(QWidget):
         if retenir_lexique is not None:
             self._retenir_lexique = retenir_lexique
         self._pile_centre.setCurrentWidget(self._contenu)   # on quitte l'écran vide
-        self.titre.setText(f"Relecture · {relecture.enveloppe.get('document', '')}")
+        doc = relecture.enveloppe.get('document', '')
+        self.titre.setText(f"Relecture · {_abreger(doc, 40)}" if doc else "Relecture")
+        self.titre.setToolTip(f"Relecture · {doc}" if doc else "")
         # Seuls les points de cellule sont relus ici (les points de page n'ont pas de cellule).
         self._points = [p for p in relecture.points() if p.get("cellule_excel")]
         self.liste.clear()
@@ -324,6 +330,7 @@ class PageRelecture(QWidget):
             lib.setObjectName("champ_libelle")
             champ = QLineEdit(valeur, self)
             champ.setObjectName("champ_douteux" if col == douteuse else "champ_relecture")
+            champ.setMinimumWidth(60)   # peut rétrécir : 40 car. n'élargissent pas l'écran
             bloc.addWidget(lib)
             bloc.addWidget(champ)
             self._champs[col] = champ
