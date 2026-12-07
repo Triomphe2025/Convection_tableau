@@ -332,6 +332,11 @@ class Config:
     # du tableau (noms de colonnes) y est lu en plus du pied, pour distinguer le modèle.
     DETECTION_ENTETE_BANDE = 0.33
 
+    # En-tête et pied d'une même page empilés en UNE image (séparés de ce blanc, px) :
+    # un seul lancement de Tesseract par page au lieu d'un par bande (le démarrage du
+    # process domine le temps de détection — 6 lancements → 3 sur un scan échantillonné).
+    DETECTION_BANDES_ECART_PX = 10
+
     # ========================================
     # 🗂️ INTERFACE QT — FORMATS SOURCE (écran Convertir)
     # ========================================

@@ -179,6 +179,27 @@ def _rects_bandes(x0, y0, x1, y1):
     return [entete, pied]
 
 
+def _empiler_bandes(images):
+    """Empile verticalement les bandes (en-tête, pied) en une image, séparées d'un blanc.
+
+    Une seule image par page = un seul lancement de Tesseract (le démarrage du process domine
+    le temps de détection), sans perdre aucune bande : le texte est le même, concaténé.
+    """
+    from config import Config
+    from PIL import Image
+    if len(images) == 1:
+        return images[0]
+    ecart = Config.DETECTION_BANDES_ECART_PX
+    largeur = max(im.width for im in images)
+    hauteur = sum(im.height for im in images) + ecart * (len(images) - 1)
+    combo = Image.new("RGB", (largeur, hauteur), "white")
+    y = 0
+    for im in images:
+        combo.paste(im, (0, y))
+        y += im.height + ecart
+    return combo
+
+
 def _decider(texte, types, grand_format):
     """Cœur de la détection : choisit le type « tableau » le mieux reconnu dans `texte`.
 
@@ -267,17 +288,18 @@ def _tesseract_texte(page) -> str:
     pytesseract.pytesseract.tesseract_cmd = Config.TESSERACT_PATH
     r = page.rect
     echelle = Config.DETECTION_TESSERACT_DPI / 72.0
-    morceaux = []
     try:
+        images = []
         for x0, y0, x1, y1 in _rects_bandes(r.x0, r.y0, r.x1, r.y1):
             pix = page.get_pixmap(matrix=fitz.Matrix(echelle, echelle),
                                   clip=fitz.Rect(x0, y0, x1, y1))
-            img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            morceaux.append(pytesseract.image_to_string(
-                img, lang=Config.OCR_LANGUAGE, config=f"--psm {Config.DETECTION_PSM}"))
+            images.append(Image.frombytes("RGB", (pix.width, pix.height), pix.samples))
+        combo = _empiler_bandes(images)
+        texte = pytesseract.image_to_string(
+            combo, lang=Config.OCR_LANGUAGE, config=f"--psm {Config.DETECTION_PSM}")
     except Exception as exc:   # langue absente, programme introuvable à l'exécution, etc.
         raise TesseractIndisponible(str(exc)) from exc
-    return "\n".join(morceaux)
+    return texte
 
 
 def _indices_echantillon(n_pages: int, n: int) -> List[int]:
