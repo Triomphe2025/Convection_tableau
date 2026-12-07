@@ -61,3 +61,54 @@ Règles (valables à chaque étape) :
 - commence par me montrer ton plan ; avance par petites étapes, un commit par étape ; termine
   par un rapport : fichiers touchés, tests ajoutés avec leurs 3 sorties, résultat de la suite,
   vérifications à faire à la main, et les captures côte à côte.
+
+## Retouches 2E
+
+Contexte : vérification par l'écran (fenêtre réelle, QSettings et MODELES_UTILISATEUR isolés).
+Ce qui marche : copie d'un type livré, aller-retour des champs, type relu après redémarrage, type
+livré intact, détection qui voit le type utilisateur. Interrupteurs validés. L'assistant « page
+exemple » reste un squelette : ce sera la phase 2G. Règle tests d'abord habituelle (3 preuves).
+
+A. Fonctionnement
+1. [test] Renommer un type utilisateur dans l'éditeur (nom différent de nom_origine) : l'ancien
+   nom disparaît, sans doublon. Aujourd'hui, « Bornier Keolis » renommé en « Bornier Keolis v2 »
+   laisse les deux dans le fichier utilisateur. Test par l'écran : modifier → renommer →
+   enregistrer → nouveau TemplateManager → un seul des deux noms.
+2. [test] Bouton « Supprimer » sur un type utilisateur seulement (absent ou désactivé sur un type
+   livré), avec une confirmation qui nomme le type, une copie .bak avant d'écrire, et un message
+   clair si l'écriture échoue.
+3. [test] Vérification après enregistrement : relire le contenu (colonnes, largeurs, mots de
+   reconnaissance, champs du pied), pas seulement le nom. Aujourd'hui, si on modifie un type qui
+   existe déjà et que l'écriture échoue, l'ancienne version est relue et l'écran annonce
+   « Type enregistré ».
+
+B. Visuel : ta propre capture cote_4a_types.png montre l'écart ; regarde chaque capture et liste
+   toutes les différences avec la maquette, pas seulement celles que tu as corrigées.
+4. [test] Garde-fou contre les zones blanches, puisque le problème revient (barre latérale en 2A,
+   listes ici) : un test pytest-qt qui ouvre chaque écran de la fenêtre, parcourt les widgets
+   visibles (listes, zones défilantes, listes déroulantes, champs, boutons), en fait une capture
+   et échoue si l'un d'eux a un fond clair (luminance moyenne au-dessus d'un seuil) alors que le
+   thème est sombre. Il doit être rouge aujourd'hui sur Types et Réglages.
+5. Écran Types (06_types.png) :
+   - liste de gauche thémée : titres de famille en couleur (TABLEAUX → EXCEL, PLANS → DXF,
+     MIXTES, CLASSEURS ET JOURNAUX), une carte par type (nom + colonnes), le type choisi encadré
+     en rose ;
+   - « Nouveau type » en bouton rose principal ;
+   - détail : famille en petit rose, nom du type en grand, deux encadrés « Comment il est
+     reconnu » (puces cochées) et « Ce qui est produit » (puces flèches), colonnes et champs du
+     pied en étiquettes avec la largeur, ligne du bas (lecture par défaut, écran d'attente,
+     relecture) ;
+   - bandeau assistant avec les 5 étapes dans des cases et « Commencer » en lien rose ;
+   - dans la barre latérale, « Réglages » reste en surbrillance sur l'écran Types (ta capture
+     montre « Convertir »).
+6. Écran Réglages (05_reglages.png) : liste du profil et champ de la clé thémés et lisibles ;
+   bouton œil pour Afficher ; lien « Obtenir ou gérer une clé » en rose ; état de la clé en
+   couleur (vert « Clé valide · enregistrée sur ce PC uniquement », orange si absente, rouge si
+   refusée) ; interrupteurs stylés pour Mode économique, Relire même les pages déjà lues et
+   Mode expert, avec leur sous-texte gris.
+
+Règles habituelles (branche interface-qt poussée en sauvegarde, jamais main ; tests verts et
+flake8 propre avant chaque commit ; mêmes Excel à la conversion ; clé API et données client hors
+du dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais uniquement sur des
+copies et des dossiers isolés, jamais tes vrais types). Plan d'abord. Rapport : tests avec leurs
+3 sorties, captures côte à côte, et la liste honnête des différences visuelles qui restent.
