@@ -1020,10 +1020,20 @@ class Config:
     CAD_EPS_GAP_MM: float = 0.5        # lacune max fusion micro-segments squelette (mm)
     CAD_TEXT_THRESH_PX: int = 60      # taille max bbox composante texte (px) à ~200 DPI
     CAD_MAX_SAMPLES: int = 180        # nb points rééchantillonnés pour splprep
+    # Finesse Plans → DXF (écran Qt) : 3 niveaux remplaçant « nombre de points » et « seuil
+    # texte », réglables en Mode expert. « standard » = les défauts ci-dessus (CAD_MAX_SAMPLES,
+    # CAD_TEXT_THRESH_PX). Un test vérifie cette égalité.
+    CAD_FINESSE = {
+        "rapide":   {"max_samples": 90,  "text_thresh_px": 60},
+        "standard": {"max_samples": 180, "text_thresh_px": 60},
+        "precis":   {"max_samples": 360, "text_thresh_px": 45},
+    }
     CAD_PRESMOOTH_SIGMA_PX: float = 2.5   # sigma filtre gaussien avant détection de coin
     CAD_MIN_CORNER_SEP_PX: float = 15.0   # distance min entre 2 coins consécutifs (mm)
-    CAD_PDF_RASTER_DPI: float = 150.0    # résolution de rendu PDF raster (DPI cible, réduit si la page dépasse CAD_PDF_MAX_MPX)
-    CAD_PDF_MAX_MPX: float = 25.0        # plafond en mégapixels par page — DPI auto-réduit au-delà (pages panoramiques)
+    # DPI cible du rendu PDF raster (réduit si la page dépasse CAD_PDF_MAX_MPX).
+    CAD_PDF_RASTER_DPI: float = 150.0
+    # Plafond mégapixels/page — DPI auto-réduit au-delà (pages panoramiques).
+    CAD_PDF_MAX_MPX: float = 25.0
 
     # ========================================
     # 🔧 MÉTHODES UTILITAIRES
