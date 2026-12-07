@@ -12,14 +12,14 @@ ROLE_LIGNE = Qt.UserRole + 1
 class LigneFichier:
     """Une entrée de la file : identité stable, chemin, nom affiché, résultat d'analyse."""
 
-    def __init__(self, ident, chemin):
+    def __init__(self, ident, chemin, profil_cle="precis", lot=None):
         self.ident = ident
         self.chemin = Path(chemin)
         self.nom = self.chemin.name
         self.resultat = analyse.ResultatAnalyse(etat=analyse.ANALYSE)
-        self.profil_cle = "precis"   # profil de lecture choisi (ligne dépliée)
-        self.lot = None              # None = pas encore initialisé (défaut : lot_propose)
-        self.dossier_sortie = None   # surcharge par fichier ; sinon le dossier commun
+        self.profil_cle = profil_cle   # profil de lecture choisi (ligne dépliée)
+        self.lot = lot                 # None = pas encore initialisé (défaut : lot_propose)
+        self.dossier_sortie = None     # surcharge par fichier ; sinon le dossier commun
 
 
 class ModeleFichiers(QAbstractListModel):
@@ -54,7 +54,11 @@ class ModeleFichiers(QAbstractListModel):
         self._prochain_ident += 1
         rang = len(self._lignes)
         self.beginInsertRows(QModelIndex(), rang, rang)
-        self._lignes.append(LigneFichier(ident, chemin))
+        # Défauts de l'écran Réglages : profil de lecture et mode lot préremplis (le lot forcé
+        # à True seulement si réglé ; sinon None = lot_propose décide, comme avant).
+        from trios_qt import reglages
+        lot = True if reglages.lire_mode_lot_defaut() else None
+        self._lignes.append(LigneFichier(ident, chemin, reglages.lire_profil_defaut(), lot))
         self.endInsertRows()
         return ident
 

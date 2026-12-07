@@ -185,7 +185,12 @@ class FenetrePrincipale(QWidget):
         return self.pages[cle]
 
     def _lancer_conversion(self) -> None:
+        from config import Config
+        from trios_qt import reglages
         from trios_qt.lancement import ControleurLancement
+        # Réglage « relire même les pages en cache » transmis au service via Config (lu par le
+        # Converter et claude_ocr) : ignore le cache des lectures pour cette conversion.
+        Config.CLAUDE_FORCER_RELECTURE = reglages.lire_relire_cache()
         couples = self.page_convertir.fichiers_a_lancer()
         if not couples:
             return

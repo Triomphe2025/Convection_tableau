@@ -13,6 +13,9 @@ from PySide6.QtCore import QSettings
 _ORG = "TriosSeconverter"
 _APP = "apercu"
 _CLE_DOSSIER = "convertir/dossier_sortie"
+_CLE_PROFIL_DEFAUT = "lecture/profil_defaut"
+_CLE_MODE_LOT_DEFAUT = "lecture/mode_lot_defaut"
+_CLE_RELIRE_CACHE = "lecture/relire_cache"
 # _CLE_API : ancien emplacement (clair), lu puis migré, jamais réécrit.
 # _CLE_API_PROTEGEE : blob DPAPI base64 (jamais la clé en clair).
 _CLE_API = "ocr/cle_api"
@@ -40,6 +43,33 @@ def lire_dossier_sortie():
 
 def ecrire_dossier_sortie(chemin):
     _settings().setValue(_CLE_DOSSIER, chemin or "")
+
+
+def lire_profil_defaut():
+    """Clé du profil de lecture par défaut d'une nouvelle conversion (défaut : « precis »)."""
+    return _settings().value(_CLE_PROFIL_DEFAUT, "precis", type=str)
+
+
+def ecrire_profil_defaut(cle):
+    _settings().setValue(_CLE_PROFIL_DEFAUT, cle or "precis")
+
+
+def lire_mode_lot_defaut():
+    """Mode lot (économique) proposé d'office à une nouvelle conversion (défaut : False)."""
+    return _settings().value(_CLE_MODE_LOT_DEFAUT, False, type=bool)
+
+
+def ecrire_mode_lot_defaut(actif):
+    _settings().setValue(_CLE_MODE_LOT_DEFAUT, bool(actif))
+
+
+def lire_relire_cache():
+    """Relire même les pages déjà en cache (ignore le cache) ; défaut : False."""
+    return _settings().value(_CLE_RELIRE_CACHE, False, type=bool)
+
+
+def ecrire_relire_cache(actif):
+    _settings().setValue(_CLE_RELIRE_CACHE, bool(actif))
 
 
 def lire_cle_api():
