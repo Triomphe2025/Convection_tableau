@@ -358,6 +358,7 @@ class PageTypes(QWidget):
         editeur = EditeurType(modele, self._gestionnaire, nom_origine=origine,
                               jetons=self._jetons, parent=self)
         editeur.enregistre.connect(self._apres_edition)
+        editeur.supprime.connect(self._apres_suppression)
         return editeur
 
     def modifier_courant(self, ouvrir_fn=None):
@@ -370,6 +371,10 @@ class PageTypes(QWidget):
 
     def _apres_edition(self, nom) -> None:
         self._nom_courant = nom
+        self.recharger()
+
+    def _apres_suppression(self, _nom) -> None:
+        self._nom_courant = None
         self.recharger()
 
     def _nom_libre(self, souhaite) -> str:

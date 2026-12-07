@@ -21,10 +21,18 @@ from template import TableTemplate, TemplateManager
 _RESERVES = ("Plan", "Excel", "Journal")   # noms des familles intégrées : jamais un modèle
 
 
+def _meme_contenu(a, b) -> bool:
+    """Deux modèles ont-ils le même contenu éditable (au-delà du seul nom) ?"""
+    champs = ("name", "columns", "col_widths", "footer_detect_keywords",
+              "footer_extract_fields", "footer_left_label")
+    return all(getattr(a, c) == getattr(b, c) for c in champs)
+
+
 class EditeurType(QDialog):
     """Dialogue d'édition d'un TableTemplate ; enregistrer() valide, sauvegarde et vérifie."""
 
     enregistre = Signal(str)
+    supprime = Signal(str)
 
     def __init__(self, modele, gestionnaire=None, nom_origine=None, jetons=None, parent=None):
         super().__init__(parent)
@@ -35,6 +43,7 @@ class EditeurType(QDialog):
         self._nom_origine = nom_origine
         self._construire()
         self._remplir(modele)
+        self.bouton_supprimer.setEnabled(self.peut_supprimer())
 
     def _construire(self) -> None:
         v = QVBoxLayout(self)
@@ -60,6 +69,10 @@ class EditeurType(QDialog):
         self.message.setWordWrap(True)
         v.addWidget(self.message)
         actions = QHBoxLayout()
+        self.bouton_supprimer = QPushButton("Supprimer", self)
+        self.bouton_supprimer.setObjectName("action_secondaire")
+        self.bouton_supprimer.clicked.connect(self._sur_supprimer)
+        actions.addWidget(self.bouton_supprimer)
         actions.addStretch(1)
         self.bouton_annuler = QPushButton("Annuler", self)
         self.bouton_annuler.setObjectName("action_secondaire")
@@ -148,7 +161,13 @@ class EditeurType(QDialog):
             return False, message
         (sauvegarde_fn or self._sauvegarder_bak)()
         self._gestionnaire.add_or_update(modele)
-        if TemplateManager().get(modele.name).name != modele.name:
+        # Renommage d'un type utilisateur : retirer l'ancien nom (sinon un doublon reste).
+        if self._nom_origine and self._nom_origine != modele.name \
+                and not self._gestionnaire.est_livre(self._nom_origine):
+            self._gestionnaire.delete(self._nom_origine)
+        # Vérifier le CONTENU relu, pas seulement le nom (TemplateManager.save avale ses erreurs,
+        # et un type de même nom déjà présent renverrait l'ancienne version).
+        if not _meme_contenu(TemplateManager().get(modele.name), modele):
             echec = "L'enregistrement a échoué (rien écrit). Tes modifications sont gardées."
             self.message.setText(echec)
             return False, echec
@@ -161,6 +180,39 @@ class EditeurType(QDialog):
         chemin = Path(Config.MODELES_UTILISATEUR)
         if chemin.exists():
             shutil.copy2(chemin, chemin.with_suffix(chemin.suffix + ".bak"))
+
+    def peut_supprimer(self) -> bool:
+        """Vrai pour un type utilisateur existant (pas une copie de livré ni un nouveau type)."""
+        return bool(self._nom_origine) and not self._gestionnaire.est_livre(self._nom_origine)
+
+    def supprimer(self, confirmer=None, sauvegarde_fn=None):
+        """(ok, message) : supprime le type utilisateur après confirmation (nommant le type)."""
+        nom = self._nom_origine
+        if not self.peut_supprimer():
+            return False, "Ce type ne peut pas être supprimé."
+        if confirmer is None:
+            confirmer = self._confirmer_suppression
+        if not confirmer(nom):
+            return False, "Suppression annulée."
+        (sauvegarde_fn or self._sauvegarder_bak)()
+        self._gestionnaire.delete(nom)
+        if nom in {m.name for m in TemplateManager().all()}:
+            echec = "La suppression a échoué (rien écrit). Le type est gardé."
+            self.message.setText(echec)
+            return False, echec
+        self.supprime.emit(nom)
+        return True, f"« {nom} » supprimé."
+
+    def _confirmer_suppression(self, nom) -> bool:
+        from PySide6.QtWidgets import QMessageBox
+        reponse = QMessageBox.question(
+            self, "Supprimer le type", f"Supprimer le type « {nom} » ? C'est définitif.")
+        return reponse == QMessageBox.StandardButton.Yes
+
+    def _sur_supprimer(self):
+        ok, _message = self.supprimer()
+        if ok:
+            self.accept()
 
     def _sur_enregistrer(self):
         ok, _message = self.enregistrer()
