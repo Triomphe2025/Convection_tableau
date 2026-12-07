@@ -85,9 +85,11 @@ class PageTypes(QWidget):
         zone.setObjectName("types_liste")
         zone.setWidgetResizable(True)
         zone.setFixedWidth(300)
+        zone.setFrameShape(QFrame.Shape.NoFrame)
         self._contenu_liste = QWidget()
+        self._contenu_liste.setObjectName("types_liste_contenu")   # fond sombre (viewport)
         self._liste_layout = QVBoxLayout(self._contenu_liste)
-        self._liste_layout.setContentsMargins(0, 0, 0, 0)
+        self._liste_layout.setContentsMargins(2, 4, 8, 10)    # titre non rogné, pas de blanc
         self._liste_layout.setSpacing(6)
         zone.setWidget(self._contenu_liste)
         return zone

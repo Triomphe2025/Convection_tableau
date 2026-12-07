@@ -652,9 +652,13 @@ QComboBox QAbstractItemView {{
     font-size: {int(t['titre_bloc'])}px;
     font-weight: 600;
 }}
-#types_liste, #types_liste > QWidget, #types_liste QScrollBar {{
+#types_liste, #types_liste > QWidget, #types_liste_contenu, #types_liste QScrollBar {{
     background-color: {c['fond']};
     border: none;
+}}
+#types_liste QScrollBar::handle {{
+    background-color: {c['trait']};
+    border-radius: 4px;
 }}
 #groupe_entete {{
     color: {c['texte_secondaire']};

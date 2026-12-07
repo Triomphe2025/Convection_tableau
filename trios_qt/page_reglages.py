@@ -108,10 +108,13 @@ class PageReglages(QWidget):
         self.bascule_lot.setObjectName("interrupteur")
         self.bascule_lot.toggled.connect(reglages.ecrire_mode_lot_defaut)
         v.addWidget(self.bascule_lot)
+        v.addWidget(self._sous_texte("50 % moins cher, résultat différé.", cadre))
         self.bascule_relire = QCheckBox("Relire même les pages déjà lues", cadre)
         self.bascule_relire.setObjectName("interrupteur")
         self.bascule_relire.toggled.connect(reglages.ecrire_relire_cache)
         v.addWidget(self.bascule_relire)
+        v.addWidget(self._sous_texte("Ignore le cache. Utile après un changement de modèle.",
+                                     cadre))
 
         ligne = QHBoxLayout()
         bloc = QVBoxLayout()
@@ -128,6 +131,13 @@ class PageReglages(QWidget):
         v.addLayout(ligne)
         v.addStretch(1)
         return cadre
+
+    def _sous_texte(self, texte, parent) -> QLabel:
+        # Sous-texte gris sous un interrupteur (indenté sous le libellé), comme 05_reglages.
+        label = QLabel(texte, parent)
+        label.setObjectName("temps_detail")
+        label.setContentsMargins(44, 0, 0, 0)
+        return label
 
     def _carte_cle(self) -> QWidget:
         cadre, v = self._carte("Clé API Anthropic")

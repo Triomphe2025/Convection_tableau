@@ -134,6 +134,16 @@ class TestCacheVider:
         assert appels == []
 
 
+class TestSousTextes:
+
+    def test_sous_textes_sous_les_interrupteurs(self, page):
+        from PySide6.QtWidgets import QLabel
+        p = page()
+        textes = {w.text() for w in p.findChildren(QLabel)}
+        assert "50 % moins cher, résultat différé." in textes
+        assert "Ignore le cache. Utile après un changement de modèle." in textes
+
+
 class TestModeExpert:
 
     def test_bascule_persiste_et_montre_l_interface_classique(self, page):

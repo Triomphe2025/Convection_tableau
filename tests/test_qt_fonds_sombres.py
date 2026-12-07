@@ -18,22 +18,29 @@ from trios_qt.fenetre import FenetrePrincipale  # noqa: E402
 
 # Champs, listes déroulantes, listes et zones défilantes (QListWidget / QPlainTextEdit en sont).
 _CLASSES = (QLineEdit, QComboBox, QAbstractScrollArea)
-_SEUIL_CLAIR = 0.6   # luminance moyenne au-dessus de laquelle le fond est « clair »
+_LUM_CLAIR = 0.8     # luminance d'un pixel « très clair »
+_PART_MAX = 0.02     # part maximale de pixels très clairs tolérée (une moyenne cachait le blanc)
 
 
-def _luminance_moyenne(widget) -> float:
+def _part_pixels_clairs(widget) -> float:
+    """Part des pixels très clairs d'un widget (compte les pixels, pas une moyenne : une liste
+    sombre tachée de blanc garde une moyenne basse mais trahit des bords clairs)."""
     image = widget.grab().toImage()
     if image.width() == 0 or image.height() == 0:
         return 0.0
-    petit = image.scaled(8, 8, Qt.AspectRatioMode.IgnoreAspectRatio,
-                         Qt.TransformationMode.SmoothTransformation)
-    total, n = 0.0, 0
+    # Échantillon fin SANS lissage (le lissage fond les bords blancs dans le gris et les cache).
+    cote = 48
+    petit = image.scaled(cote, cote, Qt.AspectRatioMode.IgnoreAspectRatio,
+                         Qt.TransformationMode.FastTransformation)
+    clairs, n = 0, 0
     for y in range(petit.height()):
         for x in range(petit.width()):
             c = petit.pixelColor(x, y)
-            total += 0.2126 * c.redF() + 0.7152 * c.greenF() + 0.0722 * c.blueF()
+            lum = 0.2126 * c.redF() + 0.7152 * c.greenF() + 0.0722 * c.blueF()
+            if lum > _LUM_CLAIR:
+                clairs += 1
             n += 1
-    return total / max(n, 1)
+    return clairs / max(n, 1)
 
 
 def test_aucun_fond_clair_en_theme_sombre(qtbot, tmp_path, monkeypatch):
@@ -57,8 +64,8 @@ def test_aucun_fond_clair_en_theme_sombre(qtbot, tmp_path, monkeypatch):
                 continue
             if not w.isVisible() or w.width() < 4 or w.height() < 4:
                 continue
-            lum = _luminance_moyenne(w)
-            if lum > _SEUIL_CLAIR:
-                coupables.append((cle, type(w).__name__, w.objectName(), round(lum, 2)))
+            part = _part_pixels_clairs(w)
+            if part > _PART_MAX:
+                coupables.append((cle, type(w).__name__, w.objectName(), round(part, 3)))
     animations.reinitialiser()
     assert not coupables, f"fonds clairs en thème sombre : {coupables}"
