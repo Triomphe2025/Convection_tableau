@@ -78,3 +78,18 @@ def test_definir_cle_api_met_a_jour_la_carte_et_persiste(qtbot, monkeypatch, tmp
     assert "configurée" in f.etiquette_cle.text()
     assert f.couleur_cle == jetons["couleurs"]["succes"]
     assert reglages.lire_cle_api() == "sk-saisie-dans-apercu"   # persistée entre sessions
+
+
+def test_reglages_ouvre_les_types_et_le_breadcrumb_revient(fenetre):
+    # « Gérer les types » (Réglages) → sous-page Types ; le fil d'Ariane revient aux Réglages.
+    fenetre.aller_a("reglages")
+    fenetre.page_reglages.gerer_types.emit()
+    assert fenetre.ecran_courant() == "types"
+    fenetre.page_types.retour_reglages.emit()
+    assert fenetre.ecran_courant() == "reglages"
+
+
+def test_modifier_un_type_ouvre_les_types_sur_ce_type(fenetre):
+    fenetre.page_reglages.modifier_type.emit("REPARTITEUR")
+    assert fenetre.ecran_courant() == "types"
+    assert fenetre.page_types._nom_courant == "REPARTITEUR"

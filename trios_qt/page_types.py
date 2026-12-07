@@ -1,0 +1,346 @@
+"""Écran Types de documents (phase 2E, d'après docs/maquettes/06_types).
+
+Gauche : la liste des types par famille (registre de types_documents). Droite : le détail du type
+choisi (reconnaissance, colonnes et largeurs, champs du pied, sorties, lecture par défaut, écran
+d'attente, relecture) et les actions Tester sur un fichier (detecter_type et ses preuves),
+Dupliquer, Modifier (ouvre l'éditeur). L'écran ne lit ni n'écrit aucun fichier client ; Dupliquer
+passe par TemplateManager (modèles de l'utilisateur dans son dossier).
+"""
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QFileDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QVBoxLayout, QWidget,
+)
+
+import types_documents as td
+from trios_qt import presentation, theme
+
+_SORTIE_LIBELLE = {"excel": "Excel", "dxf": "DXF"}
+_PROFIL_LIBELLE = {"claude": "Précis (Claude)", "cad": "Rendu vectoriel", "tesseract": "Rapide",
+                   "formatage": "Mise en forme", "log-replay": "Rejeu du journal"}
+_ATTENTE_LIBELLE = {"tableau": "lecture en direct", "plan": "rendu du plan",
+                    "excel": "mise en forme", "journal": "rejeu"}
+
+
+class PageTypes(QWidget):
+    """Écran Types ; charge le registre, affiche le détail, duplique ou renvoie vers l'éditeur."""
+
+    retour_reglages = Signal()
+    modifier_type = Signal(str)
+    nouveau_type = Signal()
+    commencer_assistant = Signal()
+
+    def __init__(self, jetons: dict | None = None, parent=None):
+        super().__init__(parent)
+        self.setObjectName("page_types")
+        self._jetons = jetons or theme.charger_jetons()
+        self._nom_courant = None
+        self.items_types = {}
+        self._construire()
+        self.recharger()
+
+    # ── Construction ──────────────────────────────────────────────────
+    def _construire(self) -> None:
+        colonne = QVBoxLayout(self)
+        colonne.setContentsMargins(28, 20, 28, 20)
+        colonne.setSpacing(12)
+        colonne.addLayout(self._entete())
+        corps = QHBoxLayout()
+        corps.setSpacing(16)
+        corps.addWidget(self._panneau_liste(), 0)
+        corps.addWidget(self._panneau_detail(), 1)
+        colonne.addLayout(corps, 1)
+        colonne.addWidget(self._banniere_assistant())
+
+    def _entete(self) -> QHBoxLayout:
+        ligne = QHBoxLayout()
+        bloc = QVBoxLayout()
+        bloc.setSpacing(2)
+        fil = QHBoxLayout()
+        fil.setSpacing(4)
+        self.lien_reglages = QPushButton("Réglages", self)
+        self.lien_reglages.setObjectName("lien_modifier")
+        self.lien_reglages.setFlat(True)
+        self.lien_reglages.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lien_reglages.clicked.connect(self.retour_reglages.emit)
+        fil.addWidget(self.lien_reglages, 0)
+        fil.addWidget(QLabel("› Types de documents", self), 0)
+        fil.addStretch(1)
+        bloc.addLayout(fil)
+        titre = QLabel("Types de documents", self)
+        titre.setObjectName("titre_ecran")
+        bloc.addWidget(titre)
+        sous = QLabel("Un type dit à l'appli comment reconnaître un document, quoi en extraire "
+                      "et quoi produire.", self)
+        sous.setObjectName("sous_titre_ecran")
+        sous.setWordWrap(True)
+        bloc.addWidget(sous)
+        ligne.addLayout(bloc, 1)
+        self.bouton_nouveau = QPushButton("Nouveau type", self)
+        self.bouton_nouveau.setObjectName("action_principale")
+        self.bouton_nouveau.clicked.connect(self.nouveau_type.emit)
+        ligne.addWidget(self.bouton_nouveau, 0, Qt.AlignmentFlag.AlignTop)
+        return ligne
+
+    def _panneau_liste(self) -> QWidget:
+        zone = QScrollArea(self)
+        zone.setObjectName("types_liste")
+        zone.setWidgetResizable(True)
+        zone.setFixedWidth(300)
+        self._contenu_liste = QWidget()
+        self._liste_layout = QVBoxLayout(self._contenu_liste)
+        self._liste_layout.setContentsMargins(0, 0, 0, 0)
+        self._liste_layout.setSpacing(6)
+        zone.setWidget(self._contenu_liste)
+        return zone
+
+    def _panneau_detail(self) -> QWidget:
+        cadre = QFrame(self)
+        cadre.setObjectName("carte_etat")
+        v = QVBoxLayout(cadre)
+        v.setContentsMargins(22, 18, 22, 18)
+        v.setSpacing(12)
+        haut = QHBoxLayout()
+        bloc = QVBoxLayout()
+        bloc.setSpacing(2)
+        self.detail_tag = QLabel("", cadre)
+        self.detail_tag.setObjectName("type_tag")
+        bloc.addWidget(self.detail_tag)
+        self.detail_titre = QLabel("", cadre)
+        self.detail_titre.setObjectName("type_titre")
+        bloc.addWidget(self.detail_titre)
+        haut.addLayout(bloc, 1)
+        self.bouton_tester = QPushButton("Tester sur un fichier", cadre)
+        self.bouton_tester.setObjectName("action_secondaire")
+        self.bouton_tester.clicked.connect(lambda: self.tester_fichier())
+        haut.addWidget(self.bouton_tester, 0, Qt.AlignmentFlag.AlignTop)
+        self.bouton_dupliquer = QPushButton("Dupliquer", cadre)
+        self.bouton_dupliquer.setObjectName("action_secondaire")
+        self.bouton_dupliquer.clicked.connect(lambda: self.dupliquer())
+        haut.addWidget(self.bouton_dupliquer, 0, Qt.AlignmentFlag.AlignTop)
+        self.bouton_modifier = QPushButton("Modifier", cadre)
+        self.bouton_modifier.setObjectName("action_secondaire")
+        self.bouton_modifier.clicked.connect(
+            lambda: self._nom_courant and self.modifier_type.emit(self._nom_courant))
+        haut.addWidget(self.bouton_modifier, 0, Qt.AlignmentFlag.AlignTop)
+        v.addLayout(haut)
+
+        self.detail_reconnaissance = QLabel("", cadre)
+        self.detail_reconnaissance.setWordWrap(True)
+        v.addWidget(self.detail_reconnaissance)
+        self.detail_produit = QLabel("", cadre)
+        self.detail_produit.setWordWrap(True)
+        v.addWidget(self.detail_produit)
+        self.detail_colonnes = QLabel("", cadre)
+        self.detail_colonnes.setWordWrap(True)
+        v.addWidget(self.detail_colonnes)
+        self.detail_pied = QLabel("", cadre)
+        self.detail_pied.setWordWrap(True)
+        v.addWidget(self.detail_pied)
+        self.detail_lecture = QLabel("", cadre)
+        self.detail_lecture.setObjectName("temps_detail")
+        self.detail_lecture.setWordWrap(True)
+        v.addWidget(self.detail_lecture)
+        self.etiquette_test = QLabel("", cadre)
+        self.etiquette_test.setObjectName("etat_cle")
+        self.etiquette_test.setWordWrap(True)
+        v.addWidget(self.etiquette_test)
+        v.addStretch(1)
+        return cadre
+
+    def _banniere_assistant(self) -> QWidget:
+        # Squelette (vérifié par capture) : l'assistant « type depuis une page exemple » viendra.
+        cadre = QFrame(self)
+        cadre.setObjectName("carte_etat")
+        v = QVBoxLayout(cadre)
+        v.setContentsMargins(20, 14, 20, 14)
+        v.setSpacing(8)
+        haut = QHBoxLayout()
+        bloc = QVBoxLayout()
+        bloc.setSpacing(1)
+        titre = QLabel("Un nouveau document arrive ? Crée son type à partir d'une page exemple",
+                       cadre)
+        titre.setObjectName("carte_titre")
+        bloc.addWidget(titre)
+        sous = QLabel("Cinq étapes guidées, sans code. Le type rejoint ensuite la liste et la "
+                      "reconnaissance automatique.", cadre)
+        sous.setObjectName("temps_detail")
+        sous.setWordWrap(True)
+        bloc.addWidget(sous)
+        haut.addLayout(bloc, 1)
+        self.lien_commencer = QPushButton("Commencer", cadre)
+        self.lien_commencer.setObjectName("lien_modifier")
+        self.lien_commencer.setFlat(True)
+        self.lien_commencer.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lien_commencer.clicked.connect(self.commencer_assistant.emit)
+        haut.addWidget(self.lien_commencer, 0, Qt.AlignmentFlag.AlignTop)
+        v.addLayout(haut)
+        etapes = QHBoxLayout()
+        libelles = ("Déposer une page exemple", "Encadrer le tableau et ses colonnes",
+                    "Nommer les champs du pied de page", "Tester sur trois pages",
+                    "Enregistrer et partager")
+        for i, libelle in enumerate(libelles, 1):
+            case = QVBoxLayout()
+            case.setSpacing(1)
+            num = QLabel(str(i), cadre)
+            num.setObjectName("type_tag")
+            case.addWidget(num)
+            texte = QLabel(libelle, cadre)
+            texte.setObjectName("type_colonnes")
+            texte.setWordWrap(True)
+            case.addWidget(texte)
+            etapes.addLayout(case, 1)
+        v.addLayout(etapes)
+        return cadre
+
+    # ── Données ───────────────────────────────────────────────────────
+    def recharger(self) -> None:
+        from template import TemplateManager
+        self._gestionnaire = TemplateManager()
+        self._modeles = {m.name: m for m in self._gestionnaire.all()}
+        self._registre = td.registre(self._modeles)
+        self._remplir_liste()
+        noms = [n for _, noms in presentation.groupes_types(self._registre) for n in noms]
+        if noms:
+            self.selectionner_type(self._nom_courant if self._nom_courant in noms else noms[0])
+
+    def _remplir_liste(self) -> None:
+        while self._liste_layout.count():
+            el = self._liste_layout.takeAt(0)
+            w = el.widget()
+            if w is not None:
+                w.deleteLater()
+        self.items_types = {}
+        for famille, noms in presentation.groupes_types(self._registre):
+            entete = QLabel(presentation.libelle_groupe(famille).upper(), self._contenu_liste)
+            entete.setObjectName("groupe_entete")
+            self._liste_layout.addWidget(entete)
+            for nom in noms:
+                self._liste_layout.addWidget(self._item_type(nom))
+        self._liste_layout.addStretch(1)
+
+    def _item_type(self, nom) -> QWidget:
+        type_ = self._registre[nom]
+        carte = QFrame(self._contenu_liste)
+        carte.setObjectName("type_item")
+        carte.setProperty("actif", nom == self._nom_courant)
+        v = QVBoxLayout(carte)
+        v.setContentsMargins(12, 8, 12, 8)
+        v.setSpacing(1)
+        titre = QLabel(nom, carte)
+        titre.setObjectName("type_nom")
+        v.addWidget(titre)
+        sous = QLabel(self._sous_titre_item(type_), carte)
+        sous.setObjectName("type_colonnes")
+        v.addWidget(sous)
+        carte.mousePressEvent = lambda _e, n=nom: self.selectionner_type(n)
+        carte.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.items_types[nom] = carte
+        return carte
+
+    def _sous_titre_item(self, type_) -> str:
+        if type_.reconnaissance.entete_colonnes:
+            return " · ".join(type_.reconnaissance.entete_colonnes)
+        return {"plan": "PDF ou TIFF grand format → DXF",
+                "excel": "classeur Excel à mettre en forme",
+                "journal": "refaire l'Excel sans appeler Claude"}.get(type_.famille, "")
+
+    # ── Détail ────────────────────────────────────────────────────────
+    def selectionner_type(self, nom) -> None:
+        if nom not in self._registre:
+            return
+        self._nom_courant = nom
+        for n, carte in self.items_types.items():
+            carte.setProperty("actif", n == nom)
+            carte.style().unpolish(carte)
+            carte.style().polish(carte)
+        self.etiquette_test.setText("")
+        self._afficher_detail(self._registre[nom])
+
+    def _afficher_detail(self, type_) -> None:
+        self.detail_tag.setText(presentation.libelle_groupe(type_.famille))
+        self.detail_titre.setText(type_.nom)
+        tableau = type_.famille == "tableau"
+        self.bouton_dupliquer.setEnabled(tableau)
+        self.bouton_modifier.setEnabled(tableau)
+        self.detail_reconnaissance.setText(self._texte_reconnaissance(type_))
+        sorties = ", ".join(_SORTIE_LIBELLE.get(s, s) for s in type_.sorties)
+        self.detail_produit.setText(f"Ce qui est produit : {sorties or '—'}")
+        self.detail_colonnes.setText(self._texte_colonnes(type_))
+        self.detail_pied.setText(self._texte_pied(type_))
+        profil = _PROFIL_LIBELLE.get(type_.profil_lecture, type_.profil_lecture or "—")
+        attente = _ATTENTE_LIBELLE.get(type_.ecran_attente, type_.ecran_attente or "—")
+        relecture = "cellules douteuses" if type_.relecture else "non"
+        self.detail_lecture.setText(
+            f"Lecture par défaut : {profil}     Écran d'attente : {attente}"
+            f"     Relecture : {relecture}")
+
+    def _texte_reconnaissance(self, type_) -> str:
+        r = type_.reconnaissance
+        morceaux = []
+        if r.mots_pied:
+            morceaux.append("pied : " + ", ".join(r.mots_pied))
+        if r.marque_cartouche:
+            morceaux.append(f"marque « {r.marque_cartouche} » dans le cartouche")
+        if r.format_page:
+            morceaux.append(r.format_page)
+        if not morceaux:
+            morceaux.append("par l'extension du fichier")
+        return "Comment il est reconnu : " + " · ".join(morceaux)
+
+    def _texte_colonnes(self, type_) -> str:
+        cols = type_.reconnaissance.entete_colonnes
+        if not cols:
+            return ""
+        modele = self._modeles.get(type_.nom)
+        parts = []
+        for col in cols:
+            largeur = int(modele.col_width(col)) if modele else 20
+            parts.append(f"{col} {largeur}")
+        return "Colonnes extraites (largeur Excel) : " + "   ".join(parts)
+
+    def _texte_pied(self, type_) -> str:
+        modele = self._modeles.get(type_.nom)
+        if not modele:
+            return ""
+        champs = [c.get("key", "") for c in modele.footer_extract_fields]
+        return "Champs du pied de page : " + "   ".join(c for c in champs if c)
+
+    # ── Actions ───────────────────────────────────────────────────────
+    def tester_fichier(self, choisir_fn=None):
+        """Teste detecter_type sur un fichier choisi ; affiche type, confiance et preuves."""
+        chemin = (choisir_fn or self._choisir_fichier)()
+        if not chemin:
+            return None
+        type_, confiance, preuves = td.detecter_type(chemin)
+        nom = type_.nom if type_ is not None else "à préciser"
+        self.etiquette_test.setText(
+            f"Détecté : {nom} ({int(confiance * 100)} %) — " + " ; ".join(preuves or []))
+        return type_, confiance, preuves
+
+    def _choisir_fichier(self):
+        chemin, _ = QFileDialog.getOpenFileName(self, "Tester sur un fichier")
+        return chemin
+
+    def dupliquer(self):
+        """Duplique le modèle courant en « <nom> (copie) » (modèle utilisateur) ; rend le nom."""
+        import copy
+        if self._nom_courant not in self._modeles:
+            return None
+        base = self._modeles[self._nom_courant]
+        nom = self._nom_libre(f"{base.name} (copie)")
+        clone = copy.deepcopy(base)
+        clone.name = nom
+        self._gestionnaire.add_or_update(clone)
+        self._nom_courant = nom
+        self.recharger()
+        return nom
+
+    def _nom_libre(self, souhaite) -> str:
+        noms = set(self._modeles)
+        if souhaite not in noms:
+            return souhaite
+        i = 2
+        while f"{souhaite} {i}" in noms:
+            i += 1
+        return f"{souhaite} {i}"

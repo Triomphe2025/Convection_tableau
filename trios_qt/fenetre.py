@@ -138,6 +138,7 @@ class FenetrePrincipale(QWidget):
         self.pages["termine"] = self.page_termine
         self._pile.addWidget(self.page_termine)
         self._monter_relecture()
+        self._monter_types()
         self._monter_reglages()
 
         self.page_convertir.lancer_demande.connect(self._lancer_conversion)
@@ -304,6 +305,21 @@ class FenetrePrincipale(QWidget):
         disposition.addWidget(self.page_reglages, 1)
         # La carte d'état de clé (barre latérale) suit la clé saisie dans Réglages.
         self.page_reglages.cle_changee.connect(self._rafraichir_carte_cle)
+        # Types de documents : sous-page atteinte depuis Réglages (hors barre latérale).
+        self.page_reglages.gerer_types.connect(lambda: self.aller_a("types"))
+        self.page_reglages.modifier_type.connect(self._ouvrir_type)
+
+    def _monter_types(self) -> None:
+        from trios_qt.page_types import PageTypes
+        self.page_types = PageTypes(self._jetons)
+        self.page_types.setProperty("classe", "page")
+        self.pages["types"] = self.page_types
+        self._pile.addWidget(self.page_types)
+        self.page_types.retour_reglages.connect(lambda: self.aller_a("reglages"))
+
+    def _ouvrir_type(self, nom) -> None:
+        self.page_types.selectionner_type(nom)
+        self.aller_a("types")
 
     # ── Branchements Terminé / Relecture (étape 5) ───────────────────────
     def _voir_resume(self) -> None:
