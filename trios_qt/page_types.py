@@ -121,19 +121,9 @@ class PageTypes(QWidget):
         self.bouton_modifier.clicked.connect(lambda: self.modifier_courant())
         haut.addWidget(self.bouton_modifier, 0, Qt.AlignmentFlag.AlignTop)
         v.addLayout(haut)
-
-        self.detail_reconnaissance = QLabel("", cadre)
-        self.detail_reconnaissance.setWordWrap(True)
-        v.addWidget(self.detail_reconnaissance)
-        self.detail_produit = QLabel("", cadre)
-        self.detail_produit.setWordWrap(True)
-        v.addWidget(self.detail_produit)
-        self.detail_colonnes = QLabel("", cadre)
-        self.detail_colonnes.setWordWrap(True)
-        v.addWidget(self.detail_colonnes)
-        self.detail_pied = QLabel("", cadre)
-        self.detail_pied.setWordWrap(True)
-        v.addWidget(self.detail_pied)
+        self._corps = QVBoxLayout()
+        self._corps.setSpacing(12)
+        v.addLayout(self._corps)
         self.detail_lecture = QLabel("", cadre)
         self.detail_lecture.setObjectName("temps_detail")
         self.detail_lecture.setWordWrap(True)
@@ -209,8 +199,11 @@ class PageTypes(QWidget):
                 w.deleteLater()
         self.items_types = {}
         for famille, noms in presentation.groupes_types(self._registre):
-            entete = QLabel(presentation.libelle_groupe(famille).upper(), self._contenu_liste)
+            couleur = presentation.couleur_famille(famille, self._jetons)
+            entete = QLabel(f"●  {presentation.libelle_groupe(famille).upper()}",
+                            self._contenu_liste)
             entete.setObjectName("groupe_entete")
+            entete.setStyleSheet(f"color: {couleur};")   # couleur propre à la famille (maquette)
             self._liste_layout.addWidget(entete)
             for nom in noms:
                 self._liste_layout.addWidget(self._item_type(nom))
@@ -260,11 +253,19 @@ class PageTypes(QWidget):
         tableau = type_.famille == "tableau"
         self.bouton_dupliquer.setEnabled(tableau)
         self.bouton_modifier.setEnabled(tableau)
-        self.detail_reconnaissance.setText(self._texte_reconnaissance(type_))
-        sorties = ", ".join(_SORTIE_LIBELLE.get(s, s) for s in type_.sorties)
-        self.detail_produit.setText(f"Ce qui est produit : {sorties or '—'}")
-        self.detail_colonnes.setText(self._texte_colonnes(type_))
-        self.detail_pied.setText(self._texte_pied(type_))
+        self._vider(self._corps)
+        self.tags_colonnes, self.tags_pied = {}, {}
+        boites = QHBoxLayout()
+        boites.setSpacing(12)
+        boites.addWidget(self._boite("Comment il est reconnu", "✓",
+                                     self._lignes_reconnaissance(type_)), 1)
+        sorties = [f"{_SORTIE_LIBELLE.get(s, s)}" for s in type_.sorties] or ["—"]
+        boites.addWidget(self._boite("Ce qui est produit", "→", sorties), 1)
+        self._corps.addLayout(boites)
+        self._ligne_tags("Colonnes extraites (largeur Excel)",
+                         self._paires_colonnes(type_), self.tags_colonnes)
+        self._ligne_tags("Champs du pied de page",
+                         [(c, "") for c in self._champs_pied(type_)], self.tags_pied)
         profil = _PROFIL_LIBELLE.get(type_.profil_lecture, type_.profil_lecture or "—")
         attente = _ATTENTE_LIBELLE.get(type_.ecran_attente, type_.ecran_attente or "—")
         relecture = "cellules douteuses" if type_.relecture else "non"
@@ -272,36 +273,70 @@ class PageTypes(QWidget):
             f"Lecture par défaut : {profil}     Écran d'attente : {attente}"
             f"     Relecture : {relecture}")
 
-    def _texte_reconnaissance(self, type_) -> str:
+    def _vider(self, layout) -> None:
+        while layout.count():
+            el = layout.takeAt(0)
+            w = el.widget()
+            if w is not None:
+                w.setParent(None)        # retrait immédiat (deleteLater est différé)
+                w.deleteLater()
+            elif el.layout() is not None:
+                self._vider(el.layout())
+
+    def _boite(self, titre, puce, lignes) -> QWidget:
+        cadre = QFrame(self)
+        cadre.setObjectName("detail_boite")
+        v = QVBoxLayout(cadre)
+        v.setContentsMargins(14, 12, 14, 12)
+        v.setSpacing(5)
+        t = QLabel(titre, cadre)
+        t.setObjectName("detail_boite_titre")
+        v.addWidget(t)
+        for ligne in lignes:
+            puce_label = QLabel(f"{puce}  {ligne}", cadre)
+            puce_label.setObjectName("detail_puce")
+            puce_label.setWordWrap(True)
+            v.addWidget(puce_label)
+        v.addStretch(1)
+        return cadre
+
+    def _ligne_tags(self, titre, paires, cible) -> None:
+        if not paires:
+            return
+        section = QLabel(titre, self)
+        section.setObjectName("detail_section")
+        self._corps.addWidget(section)
+        flux = QHBoxLayout()
+        flux.setSpacing(6)
+        for nom, suffixe in paires:
+            chip = QLabel(f"{nom}  {suffixe}" if suffixe else str(nom), self)
+            chip.setObjectName("tag_colonne")
+            flux.addWidget(chip, 0)
+            cible[nom] = chip
+        flux.addStretch(1)
+        self._corps.addLayout(flux)
+
+    def _lignes_reconnaissance(self, type_):
         r = type_.reconnaissance
-        morceaux = []
+        lignes = []
         if r.mots_pied:
-            morceaux.append("pied : " + ", ".join(r.mots_pied))
+            lignes.append("pied : " + ", ".join(r.mots_pied))
         if r.marque_cartouche:
-            morceaux.append(f"marque « {r.marque_cartouche} » dans le cartouche")
+            lignes.append(f"marque « {r.marque_cartouche} » dans le cartouche")
         if r.format_page:
-            morceaux.append(r.format_page)
-        if not morceaux:
-            morceaux.append("par l'extension du fichier")
-        return "Comment il est reconnu : " + " · ".join(morceaux)
+            lignes.append(r.format_page)
+        return lignes or ["par l'extension du fichier"]
 
-    def _texte_colonnes(self, type_) -> str:
+    def _paires_colonnes(self, type_):
         cols = type_.reconnaissance.entete_colonnes
-        if not cols:
-            return ""
         modele = self._modeles.get(type_.nom)
-        parts = []
-        for col in cols:
-            largeur = int(modele.col_width(col)) if modele else 20
-            parts.append(f"{col} {largeur}")
-        return "Colonnes extraites (largeur Excel) : " + "   ".join(parts)
+        return [(col, int(modele.col_width(col)) if modele else 20) for col in cols]
 
-    def _texte_pied(self, type_) -> str:
+    def _champs_pied(self, type_):
         modele = self._modeles.get(type_.nom)
         if not modele:
-            return ""
-        champs = [c.get("key", "") for c in modele.footer_extract_fields]
-        return "Champs du pied de page : " + "   ".join(c for c in champs if c)
+            return []
+        return [c.get("key", "") for c in modele.footer_extract_fields if c.get("key")]
 
     # ── Actions ───────────────────────────────────────────────────────
     def tester_fichier(self, choisir_fn=None):

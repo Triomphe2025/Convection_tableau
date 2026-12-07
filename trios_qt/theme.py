@@ -602,6 +602,143 @@ QPushButton[classe="nav"]:checked {{
     padding: 10px 12px;
     color: {c['texte_secondaire']};
 }}
+QLineEdit {{
+    background-color: {c['fond']};
+    color: {c['texte']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+    padding: 7px 10px;
+    selection-background-color: {c['action_principale']};
+}}
+QLineEdit:focus {{
+    border: 1px solid {c['action_principale']};
+}}
+QComboBox {{
+    background-color: {c['fond']};
+    color: {c['texte']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+    padding: 7px 10px;
+}}
+QComboBox:focus {{
+    border: 1px solid {c['action_principale']};
+}}
+QComboBox QAbstractItemView {{
+    background-color: {c['surface']};
+    color: {c['texte']};
+    border: 1px solid {c['trait']};
+    selection-background-color: {c['sureleve']};
+    outline: none;
+}}
+#action_principale {{
+    background-color: {c['action_principale']};
+    color: {c['texte']};
+    border: none;
+    border-radius: {int(r['bouton'])}px;
+    padding: 9px 18px;
+    font-weight: 700;
+}}
+#action_principale:hover {{
+    background-color: {c['action_principale_survol']};
+}}
+#lien_modifier {{
+    background-color: transparent;
+    color: {c['rose_trios']};
+    border: none;
+    font-weight: 600;
+}}
+#carte_titre {{
+    color: {c['texte']};
+    font-size: {int(t['titre_bloc'])}px;
+    font-weight: 600;
+}}
+#types_liste, #types_liste > QWidget, #types_liste QScrollBar {{
+    background-color: {c['fond']};
+    border: none;
+}}
+#groupe_entete {{
+    color: {c['texte_secondaire']};
+    font-size: {int(t['aide'])}px;
+    font-weight: 700;
+}}
+#type_item {{
+    background-color: {c['surface']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+}}
+#type_item[actif="true"] {{
+    border: 2px solid {c['action_principale']};
+}}
+#type_nom {{
+    color: {c['texte']};
+    font-weight: 600;
+}}
+#type_colonnes {{
+    color: {c['texte_discret']};
+    font-family: "{jetons['polices']['codes']}", monospace;
+    font-size: {int(t['aide'])}px;
+}}
+#type_tag {{
+    color: {c['rose_trios']};
+    font-size: {int(t['aide'])}px;
+    font-weight: 700;
+}}
+#type_titre {{
+    color: {c['texte']};
+    font-size: {int(t['titre_ecran'])}px;
+    font-weight: 700;
+}}
+#detail_boite {{
+    background-color: {c['fond']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+}}
+#detail_boite_titre {{
+    color: {c['texte']};
+    font-weight: 600;
+}}
+#detail_puce {{
+    color: {c['texte_secondaire']};
+    font-size: {int(t['aide'])}px;
+}}
+#detail_section {{
+    color: {c['texte']};
+    font-weight: 600;
+}}
+#tag_colonne, #tag_pied {{
+    background-color: {c['sureleve']};
+    color: {c['texte']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+    padding: 2px 8px;
+    font-family: "{jetons['polices']['codes']}", monospace;
+    font-size: {int(t['aide'])}px;
+}}
+#lien_console {{
+    background-color: transparent;
+    color: {c['rose_trios']};
+    border: none;
+}}
+#interrupteur::indicator {{
+    width: 34px;
+    height: 18px;
+    border-radius: 9px;
+    background-color: {c['trait']};
+}}
+#interrupteur::indicator:checked {{
+    background-color: {c['action_principale']};
+}}
+#interrupteur {{
+    color: {c['texte']};
+    spacing: 8px;
+}}
+#bouton_oeil {{
+    background-color: {c['sureleve']};
+    color: {c['texte']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+    padding: 6px 10px;
+}}
 """.strip()
 
 

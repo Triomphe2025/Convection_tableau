@@ -306,7 +306,7 @@ class FenetrePrincipale(QWidget):
         # La carte d'état de clé (barre latérale) suit la clé saisie dans Réglages.
         self.page_reglages.cle_changee.connect(self._rafraichir_carte_cle)
         # Types de documents : sous-page atteinte depuis Réglages (hors barre latérale).
-        self.page_reglages.gerer_types.connect(lambda: self.aller_a("types"))
+        self.page_reglages.gerer_types.connect(self._aller_types)
         self.page_reglages.modifier_type.connect(self._ouvrir_type)
         self.page_reglages.ajouter_lexique.connect(self._ajouter_au_lexique)
         self.page_reglages.consulter_lexique.connect(self._consulter_lexique)
@@ -320,9 +320,14 @@ class FenetrePrincipale(QWidget):
         self.page_types.retour_reglages.connect(lambda: self.aller_a("reglages"))
         self.page_types.commencer_assistant.connect(self._assistant_type_a_venir)
 
+    def _aller_types(self) -> None:
+        # « Réglages » reste en surbrillance : Types est une sous-page des Réglages.
+        self.boutons["reglages"].setChecked(True)
+        self.aller_a("types")
+
     def _ouvrir_type(self, nom) -> None:
         self.page_types.selectionner_type(nom)
-        self.aller_a("types")
+        self._aller_types()
 
     def _ajouter_au_lexique(self) -> None:
         from PySide6.QtWidgets import QFileDialog, QMessageBox

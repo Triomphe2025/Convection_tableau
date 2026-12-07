@@ -43,8 +43,8 @@ class TestDetail:
         p = page()
         p.selectionner_type("Bornier standard")
         assert p.detail_titre.text() == "Bornier standard"
-        assert "BORNE" in p.detail_colonnes.text()
-        assert "PET" in p.detail_pied.text()
+        assert "BORNE" in p.tags_colonnes          # colonnes en étiquettes
+        assert "PET" in p.tags_pied                 # champs du pied en étiquettes
         assert "Relecture" in p.detail_lecture.text()
 
     def test_type_integre_desactive_modifier_et_dupliquer(self, page):

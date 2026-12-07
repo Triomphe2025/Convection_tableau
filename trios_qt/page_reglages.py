@@ -105,9 +105,11 @@ class PageReglages(QWidget):
         v.addWidget(self.combo_profil)
 
         self.bascule_lot = QCheckBox("Mode économique (lot) par défaut", cadre)
+        self.bascule_lot.setObjectName("interrupteur")
         self.bascule_lot.toggled.connect(reglages.ecrire_mode_lot_defaut)
         v.addWidget(self.bascule_lot)
         self.bascule_relire = QCheckBox("Relire même les pages déjà lues", cadre)
+        self.bascule_relire.setObjectName("interrupteur")
         self.bascule_relire.toggled.connect(reglages.ecrire_relire_cache)
         v.addWidget(self.bascule_relire)
 
@@ -136,8 +138,9 @@ class PageReglages(QWidget):
         self.champ_cle.setPlaceholderText("sk-ant-…")
         self.champ_cle.editingFinished.connect(self._sur_cle_saisie)
         ligne.addWidget(self.champ_cle, 1)
-        self.bouton_oeil = QPushButton("Afficher", cadre)
-        self.bouton_oeil.setObjectName("action_secondaire")
+        self.bouton_oeil = QPushButton("👁", cadre)
+        self.bouton_oeil.setObjectName("bouton_oeil")
+        self.bouton_oeil.setToolTip("Afficher la clé")
         self.bouton_oeil.setCheckable(True)
         self.bouton_oeil.toggled.connect(self._basculer_oeil)
         ligne.addWidget(self.bouton_oeil, 0)
@@ -149,9 +152,11 @@ class PageReglages(QWidget):
         self.etiquette_cle = QLabel("", cadre)
         self.etiquette_cle.setObjectName("etat_cle")
         v.addWidget(self.etiquette_cle)
-        lien = QLabel('<a href="https://console.anthropic.com">Obtenir ou gérer une clé'
-                      ' sur console.anthropic.com</a>', cadre)
-        lien.setObjectName("temps_detail")
+        lien = QLabel('<a href="https://console.anthropic.com" '
+                      f'style="color:{self._jetons["couleurs"]["rose_trios"]};'
+                      'text-decoration:none;">Obtenir ou gérer une clé '
+                      'sur console.anthropic.com</a>', cadre)
+        lien.setObjectName("lien_console")
         lien.setOpenExternalLinks(True)
         v.addWidget(lien)
         v.addStretch(1)
@@ -220,7 +225,7 @@ class PageReglages(QWidget):
         cadre, v = self._carte(None)
         ligne = QHBoxLayout()
         self.bascule_expert = QCheckBox("Mode expert", cadre)
-        self.bascule_expert.setObjectName("carte_titre")
+        self.bascule_expert.setObjectName("interrupteur")
         self.bascule_expert.toggled.connect(self._sur_expert)
         ligne.addWidget(self.bascule_expert, 0)
         detail = QLabel("Affiche les moteurs expérimentaux et les outils de diagnostic. "
@@ -246,6 +251,15 @@ class PageReglages(QWidget):
         self.bouton_classique.setVisible(reglages.lire_mode_expert())
         cle = reglages.lire_cle_api() or getattr(Config, "CLAUDE_API_KEY", "")
         self.champ_cle.setText(cle)
+        if cle.strip():
+            self._poser_statut("texte_discret", "Clé enregistrée sur ce PC uniquement")
+        else:
+            self._poser_statut("a_relire", "Clé absente")
+
+    def _poser_statut(self, cle_couleur, texte) -> None:
+        couleur = self._jetons["couleurs"][cle_couleur]
+        self.etiquette_cle.setStyleSheet(f"color: {couleur};")
+        self.etiquette_cle.setText(texte)
 
     def _sur_profil(self, _index) -> None:
         reglages.ecrire_profil_defaut(self.combo_profil.currentData())
@@ -257,7 +271,7 @@ class PageReglages(QWidget):
     def _basculer_oeil(self, affiche) -> None:
         self.champ_cle.setEchoMode(
             QLineEdit.EchoMode.Normal if affiche else QLineEdit.EchoMode.Password)
-        self.bouton_oeil.setText("Masquer" if affiche else "Afficher")
+        self.bouton_oeil.setToolTip("Masquer la clé" if affiche else "Afficher la clé")
 
     def _sur_cle_saisie(self) -> None:
         from config import Config
@@ -279,15 +293,13 @@ class PageReglages(QWidget):
 
     def _afficher_resultat_cle(self, statut, message) -> None:
         from config import Config
-        couleur = self._jetons["couleurs"][_STATUT_COULEUR.get(statut, "texte_discret")]
         if statut == verif_cle.VALIDE:
             cle = self.champ_cle.text().strip()
             reglages.ecrire_cle_api(cle)
             Config.CLAUDE_API_KEY = cle
             self.cle_changee.emit()
             message = "Clé valide · enregistrée sur ce PC uniquement"
-        self.etiquette_cle.setStyleSheet(f"color: {couleur};")
-        self.etiquette_cle.setText(message)
+        self._poser_statut(_STATUT_COULEUR.get(statut, "texte_discret"), message)
 
     # ── Cache ─────────────────────────────────────────────────────────
     def vider_cache(self, confirmer=None, vider_fn=None) -> bool:
