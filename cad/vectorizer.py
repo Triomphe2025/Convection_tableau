@@ -193,12 +193,24 @@ def _build_entities_from_paths(
     paths_with_widths: list,
     scale: float,
     max_samples: int,
+    on_entities=None,
+    lot: int = 20,
 ) -> list:
     """
     Construit les CadEntity depuis une liste de (path_xy, width_mm).
     path_xy est une liste de tuples (x, y) en pixels.
+
+    on_entities (optionnel) reçoit des paquets [(calque, [(x_mm, y_mm), …]), …] au fur et à
+    mesure, pour un tracé progressif à l'écran. Quand il est None, rien ne change : la liste
+    d'entités et le DXF produit sont strictement identiques (couvert par la non-régression).
     """
     entities = []
+    paquet = []
+
+    def _vider_paquet():
+        if on_entities is not None and paquet:
+            on_entities(list(paquet))
+            paquet.clear()
     for path_xy, width_mm in paths_with_widths:
         if len(path_xy) < 2:
             continue
@@ -249,7 +261,13 @@ def _build_entities_from_paths(
                 )
             ent.lineweight = lw
             entities.append(ent)
+            if on_entities is not None:
+                pts = ent.geometry.get('points') or ent.geometry.get('control_points') or []
+                paquet.append((ent.layer, [(float(x), float(y)) for x, y in pts]))
+                if len(paquet) >= lot:
+                    _vider_paquet()
 
+    _vider_paquet()
     return entities
 
 
@@ -473,6 +491,7 @@ def _vectorize_pdf_raster(
     on_step_start: Optional[Callable],
     on_step_done: Optional[Callable],
     params: Optional[dict],
+    on_entities: Optional[Callable] = None,
 ) -> CadDocument:
     """
     Vectorise un PDF raster (scanné, non-vectorisé) page par page.
@@ -555,6 +574,7 @@ def _vectorize_pdf_raster(
                 on_step_start=on_step_start,
                 on_step_done=on_step_done,
                 params=params,
+                on_entities=on_entities,
             )
             for cad_page in page_doc.pages:
                 cad_page.page_index = page_idx
@@ -579,6 +599,7 @@ def vectorize(
     on_step_start: Optional[Callable[[str], None]] = None,
     on_step_done: Optional[Callable[[str, dict], None]] = None,
     params: Optional[dict] = None,
+    on_entities: Optional[Callable] = None,
 ) -> CadDocument:
     """
     Vectorise un fichier image (TIF/PNG/JPG/BMP) ou un PDF raster en CadDocument.
@@ -608,7 +629,7 @@ def vectorize(
     # PDF raster → rendu image page par page via _vectorize_pdf_raster()
     if source_path.suffix.lower() == '.pdf':
         return _vectorize_pdf_raster(
-            source_path, page_indices, on_log, on_step_start, on_step_done, params
+            source_path, page_indices, on_log, on_step_start, on_step_done, params, on_entities
         )
 
     p = params or {}
@@ -814,7 +835,8 @@ def vectorize(
     # ── Étape 6 : vectorisation ───────────────────────────────────────────────
     _step_start("vectorisation")
     _log(f"  Vectorisation : {len(paths_with_widths)} chemins → entités DXF...")
-    entities = _build_entities_from_paths(paths_with_widths, scale, max_samples)
+    entities = _build_entities_from_paths(paths_with_widths, scale, max_samples,
+                                          on_entities=on_entities)
 
     # Garde-fou anti-doublons via Shapely (safety net post-assemblage)
     n_ent_before = len(entities)

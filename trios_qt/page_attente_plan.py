@@ -5,9 +5,10 @@ stepper 5 étapes (Nettoyage, Textes et traits, Squelette, Vecteurs, Export DXF)
 (les entités tracées viennent en F4), panneau « Calques » (compteurs par calque, cumulés depuis les
 paquets d'entités) et série de plans case par case. Aucun calcul ici : tout vient des événements.
 """
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton,
+    QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton, QSlider,
     QVBoxLayout, QWidget,
 )
 
@@ -94,6 +95,17 @@ class PageAttentePlan(QWidget):
         self.vue = QGraphicsView(self.scene, cadre)
         self.vue.setObjectName("lecture_vue")
         v.addWidget(self.vue, 1)
+        # Superposition DXF / scan : le curseur règle l'opacité du scan derrière le tracé.
+        bas = QHBoxLayout()
+        bas.addWidget(QLabel("Scan", cadre), 0)
+        self.curseur_opacite = QSlider(Qt.Orientation.Horizontal, cadre)
+        self.curseur_opacite.setRange(0, 100)
+        self.curseur_opacite.setValue(40)
+        self.curseur_opacite.valueChanged.connect(self._opacite_scan)
+        bas.addWidget(self.curseur_opacite, 1)
+        v.addLayout(bas)
+        self._scan_item = None
+        self._items_vecteurs = []
         return cadre
 
     def _carte_calques(self) -> QWidget:
@@ -179,6 +191,11 @@ class PageAttentePlan(QWidget):
         self.badge.setText("En cours")
         self.compteurs_calque = {}
         self._rafraichir_calques()
+        self.scene.clear()                 # scène vide (tracé + scan du plan précédent effacés)
+        self._items_vecteurs = []
+        self._scan_item = None
+        if e.get("scan"):                  # QPixmap lit TIF/PNG/JPG ; un PDF reste None (ignoré)
+            self.definir_scan(e["scan"])
         for etiquette in self.etapes.values():
             etiquette.setProperty("etat", "attente")
             self._repolir(etiquette)
@@ -195,9 +212,40 @@ class PageAttentePlan(QWidget):
         self._repolir(etiquette)
 
     def _entites(self, paquet) -> None:
-        for calque, _points in paquet:
+        for calque, points in paquet:
             self.compteurs_calque[calque] = self.compteurs_calque.get(calque, 0) + 1
+            self._tracer(points)
         self._rafraichir_calques()
+        if self._items_vecteurs:
+            self.vue.fitInView(self.scene.itemsBoundingRect(),
+                               Qt.AspectRatioMode.KeepAspectRatio)
+
+    def _tracer(self, points) -> None:
+        if len(points) < 2:
+            return
+        chemin = QPainterPath()
+        x0, y0 = points[0]
+        chemin.moveTo(x0, -y0)               # y vers le haut en DXF → inversé pour la scène
+        for x, y in points[1:]:
+            chemin.lineTo(x, -y)
+        item = self.scene.addPath(chemin, QPen(QColor(self._jetons["couleurs"]["rose_trios"]), 0))
+        item.setZValue(1)
+        self._items_vecteurs.append(item)
+
+    def definir_scan(self, chemin) -> None:
+        """Pose l'image du scan derrière le tracé (opacité réglée par le curseur)."""
+        pixmap = QPixmap(str(chemin))
+        if pixmap.isNull():
+            return
+        if self._scan_item is not None:
+            self.scene.removeItem(self._scan_item)
+        self._scan_item = self.scene.addPixmap(pixmap)
+        self._scan_item.setZValue(-1)
+        self._opacite_scan(self.curseur_opacite.value())
+
+    def _opacite_scan(self, valeur) -> None:
+        if self._scan_item is not None:
+            self._scan_item.setOpacity(max(0.0, min(1.0, valeur / 100.0)))
 
     def _rafraichir_calques(self) -> None:
         while self._calques_boite.count():

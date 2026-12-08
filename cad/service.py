@@ -28,6 +28,7 @@ def convert_to_dxf(
     on_step_start: Optional[Callable] = None,
     on_step_done: Optional[Callable] = None,
     params: Optional[dict] = None,
+    on_entities: Optional[Callable] = None,
 ) -> Path:
     """
     Convertit un PDF vectoriel en DXF.
@@ -153,6 +154,7 @@ def convert_to_dxf(
                 on_step_start=on_step_start,
                 on_step_done=on_step_done,
                 params=params,
+                on_entities=on_entities,
             )
         except Exception as _vec_err:
             _log(f"⚠ Vectorizer échoué ({type(_vec_err).__name__}: {_vec_err})")

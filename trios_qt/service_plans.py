@@ -64,7 +64,7 @@ class ServicePlans:
 
     def _convertir_un(self, index, total, source, dossier) -> None:
         self._emettre({"type": "plan_debut", "index": index, "total": total,
-                       "nom": source.name})
+                       "nom": source.name, "scan": str(source)})
         compteurs = {}
 
         def on_step_start(nom):
@@ -94,7 +94,7 @@ class ServicePlans:
 
 
 def _convertir_reel(source, dossier, params, on_step_start, on_step_done, on_entities, on_log):
-    # on_entities (tracé progressif) sera transmis à convert_to_dxf en F4 (callback vectoriseur).
     from cad import convert_to_dxf
     return convert_to_dxf(source, dossier, params=params, on_log=on_log,
-                          on_step_start=on_step_start, on_step_done=on_step_done)
+                          on_step_start=on_step_start, on_step_done=on_step_done,
+                          on_entities=on_entities)

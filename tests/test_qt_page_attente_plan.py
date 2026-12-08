@@ -66,6 +66,30 @@ class TestSignaux:
         assert recus == [True]
 
 
+class TestTraceEtOverlay:
+
+    def test_entites_tracent_des_lignes(self, page):
+        p = page()
+        p.sur_evenement({"type": "entites",
+                         "paquet": [("GEOMETRIE", [(0, 0), (10, 10), (20, 0)])]})
+        assert len(p._items_vecteurs) == 1       # un tracé dessiné dans la scène
+
+    def test_plan_debut_vide_la_scene(self, page):
+        p = page()
+        p.sur_evenement({"type": "entites", "paquet": [("GEOMETRIE", [(0, 0), (5, 5)])]})
+        p.sur_evenement({"type": "plan_debut", "nom": "x.pdf", "index": 0, "total": 1})
+        assert p._items_vecteurs == []           # la scène repart vide
+
+    def test_curseur_regle_l_opacite_du_scan(self, page, tmp_path):
+        from PySide6.QtGui import QImage
+        img = tmp_path / "scan.png"
+        QImage(20, 20, QImage.Format.Format_RGB32).save(str(img))
+        p = page()
+        p.definir_scan(img)
+        p.curseur_opacite.setValue(80)
+        assert abs(p._scan_item.opacity() - 0.8) < 0.01
+
+
 class TestFauxPipelineVersEcran:
     """Le FAUX pipeline (via ServicePlans) remplit l'écran : étapes, compteurs, série."""
 
