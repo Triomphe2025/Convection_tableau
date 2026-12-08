@@ -15,6 +15,10 @@ from PySide6.QtWidgets import (
 
 from trios_qt import plans, reglages, theme
 
+# Formats de plan acceptés (sélection de fichiers ET glisser-déposer) ; une seule source.
+FORMATS = (".pdf", ".tif", ".tiff", ".png", ".jpg", ".jpeg")
+FILTRE_FICHIERS = "Plans (*.pdf *.tif *.tiff *.png *.jpg *.jpeg)"
+
 
 class PagePlans(QWidget):
     """Accueil Plans → DXF ; lancer_demande(travaux, params) part vers l'écran d'attente."""
@@ -26,7 +30,9 @@ class PagePlans(QWidget):
         self.setObjectName("page_plans")
         self._jetons = jetons or theme.charger_jetons()
         self._niveau = "standard"
+        self.setAcceptDrops(True)          # glisser-déposer de plans sur l'écran (R7)
         self._construire()
+        self._maj_etat_vide()
 
     def _construire(self) -> None:
         colonne = QVBoxLayout(self)
@@ -41,6 +47,9 @@ class PagePlans(QWidget):
         sous.setWordWrap(True)
         colonne.addWidget(sous)
 
+        # Zone de dépôt (état vide) ET liste (dès qu'un plan est ajouté) occupent la même place.
+        self.zone_depot = self._zone_depot()
+        colonne.addWidget(self.zone_depot, 1)
         self.liste = QListWidget(self)
         self.liste.setObjectName("relecture_liste")
         colonne.addWidget(self.liste, 1)
@@ -105,11 +114,54 @@ class PagePlans(QWidget):
         self.champ_points.setText(str(p["max_samples"]))
         self.champ_seuil.setText(str(p["text_thresh_px"]))
 
+    def _zone_depot(self) -> QWidget:
+        cadre = QFrame(self)
+        cadre.setObjectName("zone_depot")
+        v = QVBoxLayout(cadre)
+        v.setContentsMargins(24, 40, 24, 40)
+        v.setSpacing(8)
+        v.addStretch(1)
+        titre = QLabel("Glisse des plans ici", cadre)
+        titre.setObjectName("depot_invite")       # même style que la zone de dépôt de Convertir
+        titre.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(titre)
+        sous = QLabel("ou clique « Ajouter des plans… »", cadre)
+        sous.setObjectName("sous_titre_ecran")
+        sous.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(sous)
+        formats = QLabel("Formats acceptés : PDF, TIF, TIFF, PNG, JPG", cadre)
+        formats.setObjectName("depot_formats")
+        formats.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        v.addWidget(formats)
+        v.addStretch(1)
+        return cadre
+
+    def _maj_etat_vide(self) -> None:
+        # Liste vide → on montre la zone de dépôt ; sinon la liste des plans.
+        vide = self.liste.count() == 0
+        self.zone_depot.setVisible(vide)
+        self.liste.setVisible(not vide)
+
     def _ajouter(self) -> None:
-        fichiers, _ = QFileDialog.getOpenFileNames(
-            self, "Ajouter des plans", "", "Plans (*.pdf *.tif *.tiff *.png *.jpg)")
-        for chemin in fichiers:
-            self.liste.addItem(chemin)
+        fichiers, _ = QFileDialog.getOpenFileNames(self, "Ajouter des plans", "", FILTRE_FICHIERS)
+        self.ajouter_fichiers(fichiers)
+
+    def ajouter_fichiers(self, chemins) -> None:
+        """Ajoute les plans dont l'extension est acceptée (sélection ou glisser-déposer)."""
+        for chemin in chemins:
+            if Path(chemin).suffix.lower() in FORMATS:
+                self.liste.addItem(str(chemin))
+        self._maj_etat_vide()
+
+    # ── Glisser-déposer (R7) ──────────────────────────────────────────
+    def dragEnterEvent(self, e) -> None:
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e) -> None:
+        chemins = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        self.ajouter_fichiers(chemins)
+        e.acceptProposedAction()
 
     # ── Paramètres et lancement ───────────────────────────────────────
     def params_courants(self) -> dict:

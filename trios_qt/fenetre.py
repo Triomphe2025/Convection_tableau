@@ -81,11 +81,12 @@ class FenetrePrincipale(QWidget):
     """Fenêtre racine ; expose .pages, .boutons et aller_a(clé) pour la navigation et les tests."""
 
     def __init__(self, jetons: dict | None = None, points_a_relire: int = 0,
-                 fabrique_service=None):
+                 fabrique_service=None, fabrique_service_plans=None):
         super().__init__()
         self._jetons = jetons or theme.charger_jetons()
         self._points_a_relire = points_a_relire
         self._fabrique_service = fabrique_service or self._fabrique_reelle
+        self._fabrique_service_plans = fabrique_service_plans or self._fabrique_plans_reelle
         self._controleur = None
         self._ponts = []
         self._chemin_points_courant = None   # <nom>_points.json du dernier document converti
@@ -337,22 +338,32 @@ class FenetrePrincipale(QWidget):
         self._pile.addWidget(self.page_attente_plan)
         self.page_attente_plan.arret_demande.connect(self._arreter_plans)
         self.page_attente_plan.mini_demande.connect(self._montrer_mini)
+        self.page_attente_plan.ouvrir_dxf.connect(self._ouvrir_dans_systeme)
+        self.page_attente_plan.ouvrir_dossier.connect(self._ouvrir_dossier_du_dxf)
         self._service_plans = None
 
     def _lancer_plans(self, travaux, params) -> None:
         from pathlib import Path
-        from trios_qt.service_plans import ServicePlans
         self.page_attente_plan.definir_serie([Path(s).name for s, _ in travaux])
         pont = _PontEvenements()
         pont.recu.connect(self.page_attente_plan.sur_evenement, Qt.ConnectionType.QueuedConnection)
         self._ponts.append(pont)
-        self._service_plans = ServicePlans(travaux, params, on_evenement=pont.recu.emit)
+        self._service_plans = self._fabrique_service_plans(travaux, params, pont.recu.emit)
         self.aller_a("attente_plan")
         self._service_plans.demarrer()
+
+    def _fabrique_plans_reelle(self, travaux, params, on_evenement):
+        from trios_qt.service_plans import ServicePlans
+        return ServicePlans(travaux, params, on_evenement=on_evenement)
 
     def _arreter_plans(self) -> None:
         if self._service_plans is not None:
             self._service_plans.arreter()
+
+    def _ouvrir_dossier_du_dxf(self, chemin_dxf) -> None:
+        from pathlib import Path
+        if chemin_dxf:
+            self._ouvrir_dans_systeme(str(Path(chemin_dxf).parent))
 
     def _monter_mise_en_forme(self) -> None:
         from trios_qt.page_mise_en_forme import PageMiseEnForme

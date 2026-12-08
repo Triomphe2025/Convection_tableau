@@ -14,11 +14,12 @@ from trios_qt import plans
 class ServicePlans:
     """Convertit une série de plans en DXF dans un fil ; émet des événements (dict) par étape."""
 
-    def __init__(self, travaux, params, convertir_fn=None, on_evenement=None):
+    def __init__(self, travaux, params, convertir_fn=None, on_evenement=None, repere_fn=None):
         self._travaux = list(travaux)          # [(source: Path, dossier_sortie: Path), …]
         self._params = dict(params or {})
         self._convertir = convertir_fn or _convertir_reel
         self._on_evenement = on_evenement or (lambda e: None)
+        self._repere = repere_fn or _repere_reel
         self._pause = threading.Event()
         self._pause.set()                      # SET = en marche ; CLEAR = en pause
         self._arret = threading.Event()
@@ -63,8 +64,9 @@ class ServicePlans:
         self._emettre({"type": "fini"})
 
     def _convertir_un(self, index, total, source, dossier) -> None:
-        self._emettre({"type": "plan_debut", "index": index, "total": total,
-                       "nom": source.name, "scan": str(source)})
+        debut = {"type": "plan_debut", "index": index, "total": total, "nom": source.name}
+        debut.update(self._repere_sans_echec(source))
+        self._emettre(debut)
         compteurs = {}
 
         def on_step_start(nom):
@@ -89,6 +91,22 @@ class ServicePlans:
         self._emettre({"type": "plan_fini", "index": index, "nom": source.name,
                        "dxf": str(dxf), "compteurs": dict(compteurs)})
 
+    def _repere_sans_echec(self, source) -> dict:
+        # Repère du scan pour plan_debut (image à afficher, scale, dims pixel, DPI, sens de y) ;
+        # ne fait jamais échouer un plan. Traduit les clés de repere_scan vers l'événement.
+        try:
+            r = dict(self._repere(source) or {})
+        except Exception:
+            return {"scan": str(source)}
+        return {
+            "scan": r.get("image_path") or str(source),
+            "scan_w_px": r.get("w_px", 0),
+            "scan_h_px": r.get("h_px", 0),
+            "scale": r.get("scale", 1.0),
+            "dpi": r.get("dpi"),
+            "y_vers_haut": r.get("y_vers_haut", False),
+        }
+
     def _emettre(self, evenement) -> None:
         self._on_evenement(evenement)
 
@@ -98,3 +116,8 @@ def _convertir_reel(source, dossier, params, on_step_start, on_step_done, on_ent
     return convert_to_dxf(source, dossier, params=params, on_log=on_log,
                           on_step_start=on_step_start, on_step_done=on_step_done,
                           on_entities=on_entities)
+
+
+def _repere_reel(source):
+    from cad import repere_scan
+    return repere_scan(source)

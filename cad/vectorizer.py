@@ -484,6 +484,66 @@ def _dedup_by_overlap(
     return [ent for i, ent in enumerate(entities) if i not in to_remove]
 
 
+def dpi_rendu_pdf(width_pt: float, height_pt: float, cfg=None) -> float:
+    """DPI auquel une page PDF raster est rendue (adaptatif : plafond MAX_MPX, plancher 60).
+
+    Source unique partagée par le pipeline (_vectorize_pdf_raster) et l'aperçu (repere_scan) :
+    les deux doivent rendre à la même résolution pour que le tracé se superpose au scan.
+    """
+    if cfg is None:
+        cfg = __import__('config', fromlist=['Config']).Config
+    target = getattr(cfg, 'CAD_PDF_RASTER_DPI', 150.0)
+    max_mpx = getattr(cfg, 'CAD_PDF_MAX_MPX', 25.0)
+    mpx_at_target = (width_pt * target / 72.0) * (height_pt * target / 72.0) / 1_000_000
+    if mpx_at_target > max_mpx:
+        dpi = target * (max_mpx / mpx_at_target) ** 0.5
+    else:
+        dpi = target
+    return max(dpi, 60.0)   # jamais en dessous de 60 DPI (lisibilité minimale)
+
+
+def repere_scan(source_path: Path, dossier_rendu: Optional[Path] = None) -> dict:
+    """Repère pixel d'un scan pour l'aperçu « vectorisation en direct », sans vectoriser.
+
+    Rend le MÊME raster que le pipeline (TIF/PNG/JPG : image native pleine résolution ; PDF :
+    page rendue au DPI de dpi_rendu_pdf), et renvoie de quoi mapper les entités (en mm = px*scale)
+    vers ce raster : {image_path, dpi, scale (mm/px), w_px, h_px, y_vers_haut}. y_vers_haut est
+    False car _build_entities_from_paths pose mm = pixels*scale sans inverser y. Ne touche jamais
+    au DXF (fonction d'aperçu, jamais appelée par la vectorisation).
+    """
+    source_path = Path(source_path)
+    if source_path.suffix.lower() == '.pdf':
+        import tempfile
+
+        import fitz
+        from PIL import Image as _PILImage
+        doc = fitz.open(str(source_path))
+        page = doc[0]                       # aperçu : première page (une série = un fichier)
+        r = page.rect
+        dpi = dpi_rendu_pdf(r.width, r.height)
+        mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
+        pix = page.get_pixmap(matrix=mat, colorspace=fitz.csGRAY)
+        dossier = Path(dossier_rendu) if dossier_rendu else Path(tempfile.gettempdir())
+        dossier.mkdir(parents=True, exist_ok=True)
+        chemin = dossier / f"{source_path.stem}_apercu.png"
+        _PILImage.frombytes('L', (pix.w, pix.h), pix.samples).save(str(chemin))
+        doc.close()
+        return {'image_path': str(chemin), 'dpi': dpi, 'scale': 25.4 / dpi,
+                'w_px': int(pix.w), 'h_px': int(pix.h), 'y_vers_haut': False}
+    # TIF/PNG/JPG : le pipeline lit l'image telle quelle (pleine résolution), DPI des métadonnées.
+    from PIL import Image as _PILImage
+    _PILImage.MAX_IMAGE_PIXELS = None       # plans TIF haute résolution (comme vectorize)
+    try:
+        im = _PILImage.open(str(source_path))
+        dpi_info = im.info.get('dpi', (200, 200))
+        dpi = float(dpi_info[0]) if dpi_info[0] > 0 else 200.0
+        w_px, h_px = im.size
+    except Exception:
+        dpi, w_px, h_px = 200.0, 0, 0
+    return {'image_path': str(source_path), 'dpi': dpi, 'scale': 25.4 / dpi,
+            'w_px': int(w_px), 'h_px': int(h_px), 'y_vers_haut': False}
+
+
 def _vectorize_pdf_raster(
     pdf_path: Path,
     page_indices: Optional[list],
@@ -517,7 +577,6 @@ def _vectorize_pdf_raster(
 
     _cfg = __import__('config', fromlist=['Config']).Config
     TARGET_DPI = getattr(_cfg, 'CAD_PDF_RASTER_DPI', 150.0)
-    MAX_MPX    = getattr(_cfg, 'CAD_PDF_MAX_MPX',    25.0)
 
     all_cad_pages = []
 
@@ -532,14 +591,8 @@ def _vectorize_pdf_raster(
         # Les pages panoramiques (ex: 2100×900mm) atteignent 117 Mpx à 200 DPI
         # → on plafonne à MAX_MPX pour garder un temps de squelettisation raisonnable
         r = pdf_page.rect
-        w_at_target = r.width  * TARGET_DPI / 72.0
-        h_at_target = r.height * TARGET_DPI / 72.0
-        mpx_at_target = w_at_target * h_at_target / 1_000_000
-        if mpx_at_target > MAX_MPX:
-            dpi = TARGET_DPI * (MAX_MPX / mpx_at_target) ** 0.5
-        else:
-            dpi = TARGET_DPI
-        dpi = max(dpi, 60.0)   # jamais en dessous de 60 DPI (lisibilité minimale)
+        dpi = dpi_rendu_pdf(r.width, r.height, _cfg)
+        mpx_at_target = (r.width * TARGET_DPI / 72.0) * (r.height * TARGET_DPI / 72.0) / 1_000_000
 
         w_px = int(r.width  * dpi / 72.0)
         h_px = int(r.height * dpi / 72.0)

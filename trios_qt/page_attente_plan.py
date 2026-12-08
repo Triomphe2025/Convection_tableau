@@ -20,6 +20,8 @@ class PageAttentePlan(QWidget):
 
     arret_demande = Signal()
     mini_demande = Signal()
+    ouvrir_dxf = Signal(str)
+    ouvrir_dossier = Signal(str)
 
     def __init__(self, jetons: dict | None = None, parent=None):
         super().__init__(parent)
@@ -30,6 +32,14 @@ class PageAttentePlan(QWidget):
         self.compteurs_calque = {}       # calque -> nombre d'entités (cumulé)
         self.etiquettes_calque = {}      # calque -> QLabel du compteur
         self.cartes_serie = {}           # nom de plan -> (carte, QLabel d'état)
+        # Repère du scan affiché : les entités arrivent en mm (= pixels × scale) ; on les ramène
+        # au repère pixel de l'image (÷ scale). y_vers_haut dit s'il faut retourner y (le pipeline
+        # actuel ne retourne pas → False). Valeurs posées à plan_debut depuis l'événement.
+        self._scale = 1.0
+        self._h_px = 0
+        self._y_vers_haut = False
+        self._dernier_dxf = None         # dernier DXF écrit (boutons de fin)
+        self._arret_demande = False
         self._construire()
 
     # ── Construction ──────────────────────────────────────────────────
@@ -61,8 +71,21 @@ class PageAttentePlan(QWidget):
         ligne.addWidget(self.bouton_mini, 0)
         self.bouton_arreter = QPushButton("Arrêter", self)
         self.bouton_arreter.setObjectName("bouton_arreter")
-        self.bouton_arreter.clicked.connect(self.arret_demande.emit)
+        self.bouton_arreter.clicked.connect(self._demander_arret)
         ligne.addWidget(self.bouton_arreter, 0)
+        # Boutons de fin (cachés jusqu'à « fini ») : ouvrir le DXF ou son dossier.
+        self.bouton_ouvrir_dxf = QPushButton("Ouvrir le DXF", self)
+        self.bouton_ouvrir_dxf.setObjectName("action_principale")
+        self.bouton_ouvrir_dxf.setVisible(False)
+        self.bouton_ouvrir_dxf.clicked.connect(
+            lambda: self._dernier_dxf and self.ouvrir_dxf.emit(self._dernier_dxf))
+        ligne.addWidget(self.bouton_ouvrir_dxf, 0)
+        self.bouton_ouvrir_dossier = QPushButton("Dossier", self)
+        self.bouton_ouvrir_dossier.setObjectName("action_secondaire")
+        self.bouton_ouvrir_dossier.setVisible(False)
+        self.bouton_ouvrir_dossier.clicked.connect(
+            lambda: self._dernier_dxf and self.ouvrir_dossier.emit(self._dernier_dxf))
+        ligne.addWidget(self.bouton_ouvrir_dossier, 0)
         return ligne
 
     def _stepper(self) -> QWidget:
@@ -148,6 +171,7 @@ class PageAttentePlan(QWidget):
 
     # ── Série ─────────────────────────────────────────────────────────
     def definir_serie(self, noms) -> None:
+        self._reinitialiser_fin()        # réutilisation : ni « arrêt demandé » ni boutons de fin
         while self._serie_ligne.count():
             w = self._serie_ligne.takeAt(0).widget()
             if w is not None:
@@ -182,9 +206,12 @@ class PageAttentePlan(QWidget):
         elif type_ == "entites":
             self._entites(e["paquet"])
         elif type_ == "plan_fini":
+            self._dernier_dxf = e.get("dxf") or self._dernier_dxf
             self._marquer_serie(e["nom"], "✓ DXF écrit")
+        elif type_ == "fini":
+            self._etat_fin(arrete=False)
         elif type_ == "arrete":
-            self.badge.setText("Arrêté")
+            self._etat_fin(arrete=True)
 
     def _plan_debut(self, e) -> None:
         self.titre.setText(e["nom"])
@@ -194,7 +221,11 @@ class PageAttentePlan(QWidget):
         self.scene.clear()                 # scène vide (tracé + scan du plan précédent effacés)
         self._items_vecteurs = []
         self._scan_item = None
-        if e.get("scan"):                  # QPixmap lit TIF/PNG/JPG ; un PDF reste None (ignoré)
+        # Repère du scan de ce plan (mm = pixels × scale, y vers le bas par défaut).
+        self._scale = float(e.get("scale") or 1.0) or 1.0
+        self._h_px = int(e.get("scan_h_px") or 0)
+        self._y_vers_haut = bool(e.get("y_vers_haut", False))
+        if e.get("scan"):                  # image rendue au bon DPI (TIF natif ou page PDF)
             self.definir_scan(e["scan"])
         for etiquette in self.etapes.values():
             etiquette.setProperty("etat", "attente")
@@ -220,14 +251,19 @@ class PageAttentePlan(QWidget):
             self.vue.fitInView(self.scene.itemsBoundingRect(),
                                Qt.AspectRatioMode.KeepAspectRatio)
 
+    def _point_scene(self, x_mm, y_mm):
+        # mm → pixel du scan : x/scale ; y/scale (ou h_px − y/scale si le repère a y vers le haut)
+        px = x_mm / self._scale
+        py = (self._h_px - y_mm / self._scale) if self._y_vers_haut else (y_mm / self._scale)
+        return px, py
+
     def _tracer(self, points) -> None:
         if len(points) < 2:
             return
         chemin = QPainterPath()
-        x0, y0 = points[0]
-        chemin.moveTo(x0, -y0)               # y vers le haut en DXF → inversé pour la scène
+        chemin.moveTo(*self._point_scene(*points[0]))
         for x, y in points[1:]:
-            chemin.lineTo(x, -y)
+            chemin.lineTo(*self._point_scene(x, y))
         item = self.scene.addPath(chemin, QPen(QColor(self._jetons["couleurs"]["rose_trios"]), 0))
         item.setZValue(1)
         self._items_vecteurs.append(item)
@@ -271,6 +307,32 @@ class PageAttentePlan(QWidget):
     def _marquer_serie(self, nom, texte) -> None:
         if nom in self.cartes_serie:
             self.cartes_serie[nom][1].setText(texte)
+
+    # ── Arrêt (le pipeline n'est pas interruptible au milieu d'un plan) ─
+    def _demander_arret(self) -> None:
+        # On ne coupe pas un plan en cours : on l'annonce et on attend la fin du plan courant.
+        self._arret_demande = True
+        self.bouton_arreter.setText("Arrêt après ce plan")
+        self.bouton_arreter.setEnabled(False)
+        self.badge.setText("Arrêt demandé…")
+        self.arret_demande.emit()
+
+    def _etat_fin(self, arrete) -> None:
+        self.badge.setText("Arrêté" if arrete else "Terminé")
+        self.etape_courante.setText("")
+        if self._dernier_dxf:
+            self.bouton_ouvrir_dxf.setVisible(True)
+            self.bouton_ouvrir_dossier.setVisible(True)
+        self.bouton_arreter.setVisible(False)
+
+    def _reinitialiser_fin(self) -> None:
+        self._arret_demande = False
+        self._dernier_dxf = None
+        self.bouton_arreter.setText("Arrêter")
+        self.bouton_arreter.setEnabled(True)
+        self.bouton_arreter.setVisible(True)
+        self.bouton_ouvrir_dxf.setVisible(False)
+        self.bouton_ouvrir_dossier.setVisible(False)
 
     def _repolir(self, widget) -> None:
         widget.style().unpolish(widget)
