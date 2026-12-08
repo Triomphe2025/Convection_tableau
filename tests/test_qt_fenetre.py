@@ -93,3 +93,12 @@ def test_modifier_un_type_ouvre_les_types_sur_ce_type(fenetre):
     fenetre.page_reglages.modifier_type.emit("REPARTITEUR")
     assert fenetre.ecran_courant() == "types"
     assert fenetre.page_types._nom_courant == "REPARTITEUR"
+
+
+def test_lancer_des_plans_ouvre_l_ecran_d_attente_avec_la_serie(fenetre, tmp_path):
+    from pathlib import Path
+    plan = tmp_path / "P1.pdf"
+    fenetre.page_plans.lancer_demande.emit([(Path(plan), tmp_path)], {"max_samples": 180})
+    assert fenetre.ecran_courant() == "attente_plan"
+    assert "P1.pdf" in fenetre.page_attente_plan.cartes_serie   # la série est posée
+    fenetre._arreter_plans()                                     # on arrête le fil de suite

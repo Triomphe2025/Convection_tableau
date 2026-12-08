@@ -139,6 +139,8 @@ class FenetrePrincipale(QWidget):
         self._pile.addWidget(self.page_termine)
         self._monter_relecture()
         self._monter_mise_en_forme()
+        self._monter_plans()
+        self._monter_attente_plan()
         self._monter_types()
         self._monter_reglages()
 
@@ -311,6 +313,46 @@ class FenetrePrincipale(QWidget):
         self.page_reglages.modifier_type.connect(self._ouvrir_type)
         self.page_reglages.ajouter_lexique.connect(self._ajouter_au_lexique)
         self.page_reglages.consulter_lexique.connect(self._consulter_lexique)
+
+    def _monter_plans(self) -> None:
+        from trios_qt.page_plans import PagePlans
+        page = self.pages["plans"]
+        disposition = page.layout()
+        while disposition.count():
+            element = disposition.takeAt(0)
+            widget = element.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        disposition.setContentsMargins(0, 0, 0, 0)
+        self.page_plans = PagePlans(self._jetons)
+        disposition.addWidget(self.page_plans, 1)
+        self.page_plans.lancer_demande.connect(self._lancer_plans)
+
+    def _monter_attente_plan(self) -> None:
+        from trios_qt.page_attente_plan import PageAttentePlan
+        self.page_attente_plan = PageAttentePlan(self._jetons)
+        self.page_attente_plan.setProperty("classe", "page")
+        self.pages["attente_plan"] = self.page_attente_plan
+        self._pile.addWidget(self.page_attente_plan)
+        self.page_attente_plan.arret_demande.connect(self._arreter_plans)
+        self.page_attente_plan.mini_demande.connect(self._montrer_mini)
+        self._service_plans = None
+
+    def _lancer_plans(self, travaux, params) -> None:
+        from pathlib import Path
+        from trios_qt.service_plans import ServicePlans
+        self.page_attente_plan.definir_serie([Path(s).name for s, _ in travaux])
+        pont = _PontEvenements()
+        pont.recu.connect(self.page_attente_plan.sur_evenement, Qt.ConnectionType.QueuedConnection)
+        self._ponts.append(pont)
+        self._service_plans = ServicePlans(travaux, params, on_evenement=pont.recu.emit)
+        self.aller_a("attente_plan")
+        self._service_plans.demarrer()
+
+    def _arreter_plans(self) -> None:
+        if self._service_plans is not None:
+            self._service_plans.arreter()
 
     def _monter_mise_en_forme(self) -> None:
         from trios_qt.page_mise_en_forme import PageMiseEnForme

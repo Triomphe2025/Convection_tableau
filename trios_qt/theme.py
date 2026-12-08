@@ -743,6 +743,26 @@ QComboBox QAbstractItemView {{
     border-radius: {int(r['bouton'])}px;
     padding: 6px 10px;
 }}
+#etape_plan {{
+    color: {c['texte_discret']};
+    border-bottom: 2px solid {c['trait']};
+    padding-bottom: 6px;
+    font-size: {int(t['aide'])}px;
+}}
+#etape_plan[etat="active"] {{
+    color: {c['texte']};
+    border-bottom: 2px solid {c['rose_trios']};
+    font-weight: 600;
+}}
+#etape_plan[etat="fait"] {{
+    color: {c['texte_secondaire']};
+    border-bottom: 2px solid {c['succes']};
+}}
+#carte_plan {{
+    background-color: {c['surface']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+}}
 """.strip()
 
 
