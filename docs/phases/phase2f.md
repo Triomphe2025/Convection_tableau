@@ -64,3 +64,48 @@ Règles (valables à chaque étape) :
 - commence par me montrer ton plan ; avance par petites étapes, un commit par étape ; termine
   par un rapport : fichiers touchés, tests ajoutés avec leurs 3 sorties, résultat de la suite,
   vérifications à faire à la main, et les captures côte à côte.
+
+---
+
+## Retouches 2F
+
+Enregistre d'abord ce prompt mot pour mot à la fin de docs/phases/phase2f.md (section « Retouches 2F »), puis exécute-le.
+
+Contexte : vérification dans la VRAIE fenêtre (FenetrePrincipale, clic sur la barre latérale).
+« Mise en forme Excel » et « Plans → DXF » affichent une page vide avec seulement le titre :
+fenetre.py n'instancie ni PageMiseEnForme, ni PagePlans, ni PageAttentePlan, et
+PagePlans.lancer_demande n'est connecté à rien. Tes captures montraient ces écrans ouverts
+seuls, hors de la fenêtre. Règle tests d'abord habituelle (3 preuves).
+
+Règle permanente à ajouter à CLAUDE.md (section Tests d'abord) : « Les captures d'écran et les
+tests d'écran passent par la fenêtre principale, en naviguant comme un utilisateur (clic sur la
+barre latérale, boutons). Une capture d'un widget ouvert seul ne compte pas comme preuve. »
+
+1. [test] Garde-fou permanent : pour chaque entrée de la barre latérale, cliquer dessus dans
+   FenetrePrincipale et vérifier que la page affichée est le bon écran (par sa classe) et
+   qu'elle contient ses éléments principaux (pas seulement un titre). Rouge aujourd'hui sur
+   Mise en forme et Plans.
+2. [test] Monter PageMiseEnForme et PagePlans dans la fenêtre ; « Lancer » démarre ServicePlans,
+   affiche PageAttentePlan et lui relaie les événements par le même pont Qt (QueuedConnection)
+   que les tableaux. Arrêter, Mini-fenêtre et la fin (bouton Ouvrir le DXF, Dossier) marchent
+   depuis la fenêtre. Test par la fenêtre, avec le faux pipeline.
+3. [test] Superposition alignée : aujourd'hui, le scan est posé en pixels et les entités arrivent
+   en mm (pixels × scale), avec y inversé dans _tracer. Le tracé est donc environ 8 fois trop
+   petit et retourné par rapport au scan. Convertis les entités dans le repère de l'image affichée
+   (diviser par scale, et le bon sens de y). Test avec le VRAI pipeline sur un petit TIF fabriqué
+   (un rectangle et un cercle à des positions connues) : le rectangle englobant du tracé
+   recouvre celui du dessin sur le scan à quelques pixels près.
+4. Scan derrière le tracé aussi pour un plan PDF : rends la page avec fitz, à la même résolution
+   que celle utilisée par le pipeline, pour que l'alignement du point 3 tienne aussi.
+5. Arrêter : le pipeline n'est pas interruptible au milieu d'un plan. Le bouton le dit
+   (« Arrêt après ce plan ») et l'écran affiche « Arrêt demandé… » jusqu'à la fin du plan en cours.
+6. Essai réel (non commité) : une copie de 00169325.tif dans un dossier isolé, lancée DEPUIS LA
+   FENÊTRE. Captures en cours de vectorisation et à la fin, curseur d'opacité à 50 %. Le tracé
+   doit recouvrir le scan. Donne aussi la durée et dis si l'interface est restée fluide.
+
+Captures côte à côte avec 08_a et 08_b, prises depuis la fenêtre, et liste honnête des écarts.
+
+Règles habituelles (branche interface-qt poussée en sauvegarde, jamais main ; tests verts et
+flake8 propre avant chaque commit ; mêmes Excel et mêmes DXF ; clé API et données client hors du
+dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais uniquement sur des
+copies). Plan d'abord, rapport à la fin.

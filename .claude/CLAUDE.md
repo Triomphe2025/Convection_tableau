@@ -363,6 +363,10 @@ Un test ne doit jamais :
 Seule exception : un réglage purement visuel (couleur, marge, position) peut être vérifié par
 capture d'écran plutôt que par test ; le rapport le signale.
 
+Les captures d'écran et les tests d'écran passent par la fenêtre principale, en naviguant comme
+un utilisateur (clic sur la barre latérale, boutons). Une capture d'un widget ouvert seul ne
+compte pas comme preuve.
+
 ---
 
 ## Dépendances (`requirements.txt`)
