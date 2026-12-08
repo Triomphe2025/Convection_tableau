@@ -1034,6 +1034,10 @@ class Config:
     CAD_PDF_RASTER_DPI: float = 150.0
     # Plafond mégapixels/page — DPI auto-réduit au-delà (pages panoramiques).
     CAD_PDF_MAX_MPX: float = 25.0
+    # Grand côté max de l'aperçu de scan « vectorisation en direct » (QPixmap plafonne la mémoire ;
+    # un plan plein format fait >70 Mpx). L'aperçu est réduit à ce grand côté et le repère (scale)
+    # est ajusté pour que le tracé reste aligné. N'affecte jamais la vectorisation ni le DXF.
+    CAD_APERCU_MAX_PX: int = 4000
 
     # ========================================
     # 🔧 MÉTHODES UTILITAIRES

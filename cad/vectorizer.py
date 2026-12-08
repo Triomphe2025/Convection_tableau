@@ -530,17 +530,44 @@ def repere_scan(source_path: Path, dossier_rendu: Optional[Path] = None) -> dict
         doc.close()
         return {'image_path': str(chemin), 'dpi': dpi, 'scale': 25.4 / dpi,
                 'w_px': int(pix.w), 'h_px': int(pix.h), 'y_vers_haut': False}
-    # TIF/PNG/JPG : le pipeline lit l'image telle quelle (pleine résolution), DPI des métadonnées.
+    # TIF/PNG/JPG : le pipeline lit l'image telle quelle (pleine résolution, cv2). On lit les dims
+    # avec cv2 (mêmes pixels que les entités) et le DPI dans les métadonnées (PIL).
+    import tempfile
+
+    import cv2
     from PIL import Image as _PILImage
     _PILImage.MAX_IMAGE_PIXELS = None       # plans TIF haute résolution (comme vectorize)
     try:
-        im = _PILImage.open(str(source_path))
-        dpi_info = im.info.get('dpi', (200, 200))
+        dpi_info = _PILImage.open(str(source_path)).info.get('dpi', (200, 200))
         dpi = float(dpi_info[0]) if dpi_info[0] > 0 else 200.0
-        w_px, h_px = im.size
     except Exception:
-        dpi, w_px, h_px = 200.0, 0, 0
-    return {'image_path': str(source_path), 'dpi': dpi, 'scale': 25.4 / dpi,
+        dpi = 200.0
+    img = cv2.imread(str(source_path), cv2.IMREAD_GRAYSCALE)
+    if img is None:
+        return {'image_path': str(source_path), 'dpi': dpi, 'scale': 25.4 / dpi,
+                'w_px': 0, 'h_px': 0, 'y_vers_haut': False}
+    h_px, w_px = img.shape[:2]
+    scale = 25.4 / dpi
+    image_path = str(source_path)
+    cfg = __import__('config', fromlist=['Config']).Config
+    max_px = int(getattr(cfg, 'CAD_APERCU_MAX_PX', 4000))
+    # Facteur de réduction de l'aperçu : QPixmap plafonne la mémoire (un plan fait >70 Mpx) → un
+    # aperçu réduit. Le tracé reste aligné car on reporte scale/k (mm ÷ scale = pixel affiché).
+    k = min(1.0, max_px / max(w_px, h_px)) if max(w_px, h_px) else 1.0
+    # TIF (souvent CCITT Group 4, que Qt n'affiche pas) OU image trop grande → PNG affichable.
+    if source_path.suffix.lower() in ('.tif', '.tiff') or k < 1.0:
+        dossier = Path(dossier_rendu) if dossier_rendu else Path(tempfile.gettempdir())
+        dossier.mkdir(parents=True, exist_ok=True)
+        apercu = dossier / f"{source_path.stem}_apercu.png"
+        rendu = img
+        if k < 1.0:
+            rendu = cv2.resize(img, (max(1, int(w_px * k)), max(1, int(h_px * k))),
+                               interpolation=cv2.INTER_AREA)
+        if cv2.imwrite(str(apercu), rendu):
+            image_path = str(apercu)
+            h_px, w_px = rendu.shape[:2]
+            scale = scale / k            # mm par pixel de l'aperçu réduit
+    return {'image_path': image_path, 'dpi': dpi, 'scale': scale,
             'w_px': int(w_px), 'h_px': int(h_px), 'y_vers_haut': False}
 
 

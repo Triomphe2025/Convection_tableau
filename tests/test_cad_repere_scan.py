@@ -27,16 +27,39 @@ class TestDpiAdaptatif:
 
 class TestRepereTif:
 
-    def test_image_native_et_scale(self, tmp_path):
+    def test_tif_rendu_en_png_affichable_taille_native(self, tmp_path):
         from PIL import Image
         p = tmp_path / "scan.tif"
         Image.new("L", (300, 200), 255).save(str(p), dpi=(150, 150))
-        r = repere_scan(p)
-        assert r["image_path"] == str(p)                 # on affiche le TIF lui-même
+        r = repere_scan(p, dossier_rendu=tmp_path)
+        # Un TIF (souvent Fax4) est rendu en PNG que Qt sait afficher, à la taille native.
+        img = Path(r["image_path"])
+        assert img.suffix == ".png" and img.exists()
         assert (r["w_px"], r["h_px"]) == (300, 200)       # pleine résolution
         assert abs(r["scale"] - 25.4 / 150) < 1e-9        # mm/px
         assert r["dpi"] == 150.0
         assert r["y_vers_haut"] is False                  # mm = px*scale, y vers le bas
+
+    def test_grand_scan_reduit_et_scale_ajuste(self, tmp_path, monkeypatch):
+        from PIL import Image
+        from config import Config
+        monkeypatch.setattr(Config, "CAD_APERCU_MAX_PX", 100, raising=False)
+        p = tmp_path / "grand.tif"
+        Image.new("L", (300, 200), 255).save(str(p), dpi=(150, 150))
+        r = repere_scan(p, dossier_rendu=tmp_path)
+        assert max(r["w_px"], r["h_px"]) <= 100           # aperçu plafonné
+        k = 100 / 300                                     # réduction appliquée
+        assert abs(r["scale"] - (25.4 / 150) / k) < 1e-6  # scale ajusté (÷scale reste aligné)
+        # Un point au bord droit natif (x=300 px) retombe bien au bord de l'aperçu réduit.
+        assert abs((300 * 25.4 / 150) / r["scale"] - r["w_px"]) <= 1
+
+    def test_png_affiche_la_source_telle_quelle(self, tmp_path):
+        from PIL import Image
+        p = tmp_path / "scan.png"
+        Image.new("L", (120, 90), 255).save(str(p))       # PNG : Qt l'affiche directement
+        r = repere_scan(p)
+        assert r["image_path"] == str(p)                  # pas de copie inutile
+        assert (r["w_px"], r["h_px"]) == (120, 90)
 
     def test_dpi_absent_vaut_200(self, tmp_path):
         from PIL import Image
