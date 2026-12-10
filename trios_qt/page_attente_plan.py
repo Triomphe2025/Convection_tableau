@@ -6,7 +6,7 @@ stepper 5 étapes (Nettoyage, Textes et traits, Squelette, Vecteurs, Export DXF)
 paquets d'entités) et série de plans case par case. Aucun calcul ici : tout vient des événements.
 """
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton, QSlider,
     QVBoxLayout, QWidget,
@@ -117,6 +117,9 @@ class PageAttentePlan(QWidget):
         self.scene = QGraphicsScene(cadre)
         self.vue = QGraphicsView(self.scene, cadre)
         self.vue.setObjectName("lecture_vue")
+        # Tout le scan tient dans la vue : pas de barres de défilement (on cadre, pas de scroll).
+        self.vue.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.vue.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         v.addWidget(self.vue, 1)
         # Superposition DXF / scan : le curseur règle l'opacité du scan derrière le tracé.
         bas = QHBoxLayout()
@@ -227,6 +230,7 @@ class PageAttentePlan(QWidget):
         self._y_vers_haut = bool(e.get("y_vers_haut", False))
         if e.get("scan"):                  # image rendue au bon DPI (TIF natif ou page PDF)
             self.definir_scan(e["scan"])
+            self._cadrer()                 # tout le scan visible dès le début (pas un bout zoomé)
         for etiquette in self.etapes.values():
             etiquette.setProperty("etat", "attente")
             self._repolir(etiquette)
@@ -247,9 +251,17 @@ class PageAttentePlan(QWidget):
             self.compteurs_calque[calque] = self.compteurs_calque.get(calque, 0) + 1
             self._tracer(points)
         self._rafraichir_calques()
-        if self._items_vecteurs:
-            self.vue.fitInView(self.scene.itemsBoundingRect(),
-                               Qt.AspectRatioMode.KeepAspectRatio)
+        self._cadrer()
+
+    def _cadrer(self) -> None:
+        # Toujours montrer tout le dessin : scan dès qu'il est posé, puis scan + tracé.
+        rect = self.scene.itemsBoundingRect()
+        if not rect.isEmpty():
+            self.vue.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._cadrer()
 
     def _point_scene(self, x_mm, y_mm):
         # mm → pixel du scan : x/scale ; y/scale (ou h_px − y/scale si le repère a y vers le haut)
@@ -269,8 +281,12 @@ class PageAttentePlan(QWidget):
         self._items_vecteurs.append(item)
 
     def definir_scan(self, chemin) -> None:
-        """Pose l'image du scan derrière le tracé (opacité réglée par le curseur)."""
-        pixmap = QPixmap(str(chemin))
+        """Pose l'image du scan derrière le tracé, en négatif (opacité réglée par le curseur)."""
+        image = QImage(str(chemin))
+        if image.isNull():
+            return
+        image.invertPixels()              # papier blanc → fond sombre, traits clairs (cf. 08_a)
+        pixmap = QPixmap.fromImage(image)
         if pixmap.isNull():
             return
         if self._scan_item is not None:
