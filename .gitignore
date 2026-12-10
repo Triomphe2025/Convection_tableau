@@ -51,6 +51,7 @@ mesures/
 VD23111 PE 162/
 
 # Données clients (plans, scans, rapports) — ne jamais committer
+references/plans_valides/
 *.dxf
 *.dwg
 *.tif

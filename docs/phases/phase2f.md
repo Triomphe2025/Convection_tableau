@@ -109,3 +109,42 @@ Règles habituelles (branche interface-qt poussée en sauvegarde, jamais main ; 
 flake8 propre avant chaque commit ; mêmes Excel et mêmes DXF ; clé API et données client hors du
 dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais uniquement sur des
 copies). Plan d'abord, rapport à la fin.
+
+---
+
+## Retouches 2F-bis
+
+Enregistre d'abord ce prompt mot pour mot à la fin de docs/phases/phase2f.md (section « Retouches 2F-bis »), puis exécute-le.
+
+Vérifié sur tes captures R6 : l'alignement de fin est bon, merci. Il reste l'attente elle-même.
+Règle tests d'abord habituelle (3 preuves), tests et captures par la fenêtre.
+
+1. [test] Cadrage : aujourd'hui fitInView n'est appelé que dans _entites, donc pendant les ~13 min
+   avant l'étape Vecteurs, la vue montre un morceau agrandi du scan (une seule ligne visible,
+   barres de défilement). Cadre la vue sur le scan dès qu'il est posé, à chaque redimensionnement
+   et à chaque paquet d'entités. Masque les barres de défilement. Test par la fenêtre : après
+   plan_debut, tout le scan est visible dans la vue.
+2. [test] Aperçus réels des étapes : ajoute au pipeline un rappel facultatif on_apercu(etape,
+   image) (par défaut None, DXF strictement identique), appelé à la fin de Nettoyage (image
+   nettoyée), de Textes et traits (zones de texte détectées, à dessiner en couleur par-dessus) et de
+   Squelette (squelette du dessin). L'écran les superpose au scan au fur et à mesure, chaque
+   couche dans sa couleur, dans le même repère que le tracé. Images réduites avant l'envoi
+   (même plafond que l'aperçu) pour ne pas ralentir. Ajoute aussi un chronomètre par étape
+   (temps écoulé de l'étape en cours, durée des étapes finies).
+   Donne-moi d'abord la durée de chaque étape sur 00169325.tif, pour savoir où passent les 14 min.
+3. Scan affiché en négatif (traits clairs sur fond sombre, comme 08_a), curseur d'opacité inchangé.
+4. [test] Non-régression PDF : R4 a fait passer le pipeline par dpi_rendu_pdf (vectorizer.py
+   ligne 621). Prouve que le DXF d'un PDF raster est identique à celui de main (entités par calque
+   et par type, coordonnées arrondies), sur un petit PDF raster fabriqué et sur un vrai plan PDF
+   en copie si tu en as un.
+5. Durée : même plan (copie de 00169325.tif), même finesse. Compare le temps du pipeline appelé
+   seul (sans rappels, comme l'ancienne interface) et lancé depuis la nouvelle fenêtre. L'écart
+   doit rester sous 5 %. Sinon, dis-moi d'où il vient avant de corriger.
+6. Si c'est rapide : pastilles d'en-tête (« Plan scanné · vectorisation », « Sur ce PC · gratuit »,
+   « → DXF AutoCAD »), badge « DXF écrit » sur la vue à la fin, icône dans les cartes de la série.
+
+Captures depuis la fenêtre : début, milieu (après Squelette) et fin, côte à côte avec 08_a/08_b.
+Règles habituelles (branche interface-qt poussée en sauvegarde, jamais main ; tests verts et
+flake8 propre avant chaque commit ; mêmes Excel et mêmes DXF ; clé API et données client hors du
+dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais uniquement sur des
+copies). Plan d'abord, rapport à la fin.
