@@ -5,7 +5,9 @@ stepper 5 étapes (Nettoyage, Textes et traits, Squelette, Vecteurs, Export DXF)
 (les entités tracées viennent en F4), panneau « Calques » (compteurs par calque, cumulés depuis les
 paquets d'entités) et série de plans case par case. Aucun calcul ici : tout vient des événements.
 """
-from PySide6.QtCore import Qt, Signal
+import time
+
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QPushButton, QSlider,
@@ -40,6 +42,13 @@ class PageAttentePlan(QWidget):
         self._y_vers_haut = False
         self._dernier_dxf = None         # dernier DXF écrit (boutons de fin)
         self._arret_demande = False
+        self._apercus = []               # couches d'aperçu (image nettoyée, textes, squelette)
+        self._chrono = {}                # étape affichée -> secondes cumulées
+        self._chrono_debut = {}          # étape affichée -> début de la passe en cours
+        self._chrono_actif = None        # étape affichée en cours (ou None)
+        self._minuteur = QTimer(self)    # rafraîchit le temps de l'étape en cours (1 s)
+        self._minuteur.setInterval(1000)
+        self._minuteur.timeout.connect(self._tic_chrono)
         self._construire()
 
     # ── Construction ──────────────────────────────────────────────────
@@ -206,6 +215,8 @@ class PageAttentePlan(QWidget):
             self._etape(e["nom"], active=True)
         elif type_ == "etape_finie":
             self._etape(e["nom"], active=False)
+        elif type_ == "apercu":
+            self._apercu(e)
         elif type_ == "entites":
             self._entites(e["paquet"])
         elif type_ == "plan_fini":
@@ -223,7 +234,9 @@ class PageAttentePlan(QWidget):
         self._rafraichir_calques()
         self.scene.clear()                 # scène vide (tracé + scan du plan précédent effacés)
         self._items_vecteurs = []
+        self._apercus = []
         self._scan_item = None
+        self._reinitialiser_chrono()
         # Repère du scan de ce plan (mm = pixels × scale, y vers le bas par défaut).
         self._scale = float(e.get("scale") or 1.0) or 1.0
         self._h_px = int(e.get("scan_h_px") or 0)
@@ -243,7 +256,16 @@ class PageAttentePlan(QWidget):
         if active:
             self.etape_active = libelle
             self.etape_courante.setText(libelle)
+            self._chrono_debut[libelle] = time.monotonic()
+            self._chrono_actif = libelle
+            if not self._minuteur.isActive():
+                self._minuteur.start()
+        else:
+            self._cumuler_chrono(libelle)
+            if self._chrono_actif == libelle:
+                self._chrono_actif = None
         etiquette.setProperty("etat", "active" if active else "fait")
+        etiquette.setText(self._texte_etape(libelle))
         self._repolir(etiquette)
 
     def _entites(self, paquet) -> None:
@@ -279,6 +301,24 @@ class PageAttentePlan(QWidget):
         item = self.scene.addPath(chemin, QPen(QColor(self._jetons["couleurs"]["rose_trios"]), 0))
         item.setZValue(1)
         self._items_vecteurs.append(item)
+
+    def _apercu(self, e) -> None:
+        # Couche d'aperçu d'une étape (image nettoyée, zones de texte, squelette) : PNG déjà
+        # teinté, posé entre le scan et le tracé, mis à l'échelle du scan affiché.
+        chemin = e.get("image")
+        if not chemin:
+            return
+        pixmap = QPixmap(str(chemin))
+        if pixmap.isNull():
+            return
+        item = self.scene.addPixmap(pixmap)
+        item.setZValue(0)                  # scan (-1) < aperçus (0) < tracé (1)
+        if self._scan_item is not None and pixmap.width() and pixmap.height():
+            cible = self._scan_item.boundingRect()
+            item.setScale(min(cible.width() / pixmap.width(),
+                              cible.height() / pixmap.height()))
+        self._apercus.append(item)
+        self._cadrer()
 
     def definir_scan(self, chemin) -> None:
         """Pose l'image du scan derrière le tracé, en négatif (opacité réglée par le curseur)."""
@@ -324,6 +364,37 @@ class PageAttentePlan(QWidget):
         if nom in self.cartes_serie:
             self.cartes_serie[nom][1].setText(texte)
 
+    # ── Chronomètre par étape ─────────────────────────────────────────
+    def _reinitialiser_chrono(self) -> None:
+        self._chrono = {}
+        self._chrono_debut = {}
+        self._chrono_actif = None
+        self._minuteur.stop()
+        for libelle, etiquette in self.etapes.items():
+            etiquette.setText(libelle)
+
+    def _cumuler_chrono(self, libelle) -> None:
+        debut = self._chrono_debut.pop(libelle, None)
+        if debut is not None:
+            self._chrono[libelle] = self._chrono.get(libelle, 0.0) + (time.monotonic() - debut)
+
+    def _tic_chrono(self) -> None:
+        libelle = self._chrono_actif
+        if libelle and libelle in self.etapes:
+            self.etapes[libelle].setText(self._texte_etape(libelle))
+
+    def _texte_etape(self, libelle) -> str:
+        secondes = self._chrono.get(libelle, 0.0)
+        debut = self._chrono_debut.get(libelle)
+        if debut is not None:              # étape en cours : temps figé + passe courante
+            secondes += time.monotonic() - debut
+        return f"{libelle} · {self._fmt(secondes)}" if secondes >= 1 else libelle
+
+    @staticmethod
+    def _fmt(secondes) -> str:
+        total = int(secondes)
+        return f"{total // 60}:{total % 60:02d}"
+
     # ── Arrêt (le pipeline n'est pas interruptible au milieu d'un plan) ─
     def _demander_arret(self) -> None:
         # On ne coupe pas un plan en cours : on l'annonce et on attend la fin du plan courant.
@@ -334,6 +405,10 @@ class PageAttentePlan(QWidget):
         self.arret_demande.emit()
 
     def _etat_fin(self, arrete) -> None:
+        if self._chrono_actif:             # fige le temps de l'étape encore en cours
+            self._cumuler_chrono(self._chrono_actif)
+            self._chrono_actif = None
+        self._minuteur.stop()
         self.badge.setText("Arrêté" if arrete else "Terminé")
         self.etape_courante.setText("")
         if self._dernier_dxf:

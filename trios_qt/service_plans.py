@@ -80,16 +80,59 @@ class ServicePlans:
         def on_entities(paquet):
             self._emettre({"type": "entites", "paquet": paquet})
 
+        def on_apercu(etape_interne, image):
+            chemin = self._ecrire_apercu(source, etape_interne, image)
+            if chemin is not None:
+                self._emettre({"type": "apercu", "etape": plans.etape_affichee(etape_interne),
+                               "etape_interne": etape_interne, "image": chemin})
+
         try:
             dxf = self._convertir(source, dossier, params=self._params,
                                   on_step_start=on_step_start, on_step_done=on_step_done,
-                                  on_entities=on_entities, on_log=lambda *a, **k: None)
+                                  on_entities=on_entities, on_apercu=on_apercu,
+                                  on_log=lambda *a, **k: None)
         except Exception as exc:               # jamais propagé à l'UI
             self._emettre({"type": "erreur", "index": index, "nom": source.name,
                            "message": str(exc)})
             return
         self._emettre({"type": "plan_fini", "index": index, "nom": source.name,
                        "dxf": str(dxf), "compteurs": dict(compteurs)})
+
+    # Couleur BGR de la couche d'aperçu par étape interne (teinte posée sur le scan).
+    _COULEURS_APERCU = {
+        "pretraitement": (200, 180, 180),      # nettoyage : gris-bleu clair
+        "separation": (60, 160, 230),          # zones de texte : orange
+        "squelettisation": (230, 200, 90),     # squelette : cyan
+    }
+
+    def _ecrire_apercu(self, source, etape_interne, image):
+        # Écrit la couche d'aperçu (pixels de l'étape teintés, fond transparent) en PNG ; rend son
+        # chemin, ou None (couleur inconnue / échec). Ne lève jamais.
+        couleur = self._COULEURS_APERCU.get(etape_interne)
+        if couleur is None or image is None:
+            return None
+        try:
+            import tempfile
+
+            import cv2
+            import numpy as np
+            masque = np.asarray(image)
+            if masque.ndim != 2:
+                return None
+            h, w = masque.shape
+            bgra = np.zeros((h, w, 4), dtype=np.uint8)
+            actif = masque > 0
+            for i in range(3):
+                bgra[:, :, i][actif] = couleur[i]
+            bgra[:, :, 3][actif] = 200          # alpha : couche translucide sur le scan
+            dossier = Path(tempfile.gettempdir()) / "triosse_apercu"
+            dossier.mkdir(parents=True, exist_ok=True)
+            chemin = dossier / f"{Path(source).stem}_{etape_interne}.png"
+            if cv2.imwrite(str(chemin), bgra):
+                return str(chemin)
+        except Exception:
+            return None
+        return None
 
     def _repere_sans_echec(self, source) -> dict:
         # Repère du scan pour plan_debut (image à afficher, scale, dims pixel, DPI, sens de y) ;
@@ -111,11 +154,12 @@ class ServicePlans:
         self._on_evenement(evenement)
 
 
-def _convertir_reel(source, dossier, params, on_step_start, on_step_done, on_entities, on_log):
+def _convertir_reel(source, dossier, params, on_step_start, on_step_done, on_entities, on_log,
+                    on_apercu=None):
     from cad import convert_to_dxf
     return convert_to_dxf(source, dossier, params=params, on_log=on_log,
                           on_step_start=on_step_start, on_step_done=on_step_done,
-                          on_entities=on_entities)
+                          on_entities=on_entities, on_apercu=on_apercu)
 
 
 def _repere_reel(source):

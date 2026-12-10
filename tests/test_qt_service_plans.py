@@ -7,7 +7,8 @@ Données fabriquées.
 from trios_qt.service_plans import ServicePlans
 
 
-def _faux_pipeline(source, dossier, params, on_step_start, on_step_done, on_entities, on_log):
+def _faux_pipeline(source, dossier, params, on_step_start, on_step_done, on_entities, on_log,
+                   on_apercu=None):
     on_step_start("separation")
     on_step_done("separation", {"text_px": 10, "geom_px": 20})
     on_step_start("vectorisation")
@@ -74,7 +75,7 @@ class TestArret:
         events = []
 
         def _pipeline_qui_arrete(source, dossier, params, on_step_start, on_step_done,
-                                 on_entities, on_log):
+                                 on_entities, on_log, on_apercu=None):
             if source.name == "a.pdf":
                 svc.arreter()                              # demande l'arrêt après le 1er plan
             return dossier / (source.stem + ".dxf")

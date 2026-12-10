@@ -579,6 +579,7 @@ def _vectorize_pdf_raster(
     on_step_done: Optional[Callable],
     params: Optional[dict],
     on_entities: Optional[Callable] = None,
+    on_apercu: Optional[Callable] = None,
 ) -> CadDocument:
     """
     Vectorise un PDF raster (scanné, non-vectorisé) page par page.
@@ -655,6 +656,7 @@ def _vectorize_pdf_raster(
                 on_step_done=on_step_done,
                 params=params,
                 on_entities=on_entities,
+                on_apercu=on_apercu,
             )
             for cad_page in page_doc.pages:
                 cad_page.page_index = page_idx
@@ -672,6 +674,18 @@ def _vectorize_pdf_raster(
     return CadDocument(source_path=pdf_path, pages=all_cad_pages)
 
 
+def _reduire_pour_apercu(img, max_px):
+    """Réduit une image d'aperçu au grand côté max_px (même plafond que l'aperçu de scan)."""
+    import cv2
+    h, w = img.shape[:2]
+    cote = max(h, w)
+    if cote and cote > max_px:
+        k = max_px / cote
+        img = cv2.resize(img, (max(1, int(w * k)), max(1, int(h * k))),
+                         interpolation=cv2.INTER_AREA)
+    return img
+
+
 def vectorize(
     source_path: Path,
     page_indices: Optional[list] = None,
@@ -680,6 +694,7 @@ def vectorize(
     on_step_done: Optional[Callable[[str, dict], None]] = None,
     params: Optional[dict] = None,
     on_entities: Optional[Callable] = None,
+    on_apercu: Optional[Callable] = None,
 ) -> CadDocument:
     """
     Vectorise un fichier image (TIF/PNG/JPG/BMP) ou un PDF raster en CadDocument.
@@ -709,7 +724,8 @@ def vectorize(
     # PDF raster → rendu image page par page via _vectorize_pdf_raster()
     if source_path.suffix.lower() == '.pdf':
         return _vectorize_pdf_raster(
-            source_path, page_indices, on_log, on_step_start, on_step_done, params, on_entities
+            source_path, page_indices, on_log, on_step_start, on_step_done, params,
+            on_entities, on_apercu
         )
 
     p = params or {}
@@ -726,6 +742,19 @@ def vectorize(
     def _step_done(name: str, info: dict = None) -> None:
         if on_step_done:
             on_step_done(name, info or {})
+
+    _apercu_max = int(getattr(
+        __import__('config', fromlist=['Config']).Config, 'CAD_APERCU_MAX_PX', 4000))
+
+    def _apercu(etape: str, img) -> None:
+        # Aperçu facultatif d'une étape (image réduite) ; None par défaut → DXF strictement
+        # identique. Ne casse jamais la vectorisation.
+        if on_apercu is None or img is None:
+            return
+        try:
+            on_apercu(etape, _reduire_pour_apercu(np.ascontiguousarray(img), _apercu_max))
+        except Exception:
+            pass
 
     # ── Étape 1 : chargement ──────────────────────────────────────────────────
     _step_start("chargement")
@@ -775,6 +804,7 @@ def vectorize(
         binary = cv2.bitwise_not(binary)
         _log("  ⚠ Polarité inversée détectée — image corrigée (blanc↔noir)")
 
+    _apercu("pretraitement", binary)        # image nettoyée (binarisée, polarité corrigée)
     _step_done("pretraitement")
 
     # ── Étape 3 : séparation texte / géométrie ────────────────────────────────
@@ -808,6 +838,7 @@ def vectorize(
     n_text = int(text_mask.sum())
     n_geom = int(line_mask.sum())
     _log(f"  Texte : {n_text} px | Géométrie : {n_geom} px")
+    _apercu("separation", (text_mask * 255).astype(np.uint8))   # zones de texte détectées
     del binary, fg   # libère 2 × 75 Mo — plus utilisés après la séparation
     gc.collect()
     _step_done("separation", {'text_px': n_text, 'geom_px': n_geom})
@@ -822,6 +853,7 @@ def vectorize(
     gc.collect()
     n_skel = int((skel > 0).sum())
     _log(f"  Squelette : {n_skel} pixels actifs")
+    _apercu("squelettisation", ((skel > 0) * 255).astype(np.uint8))   # squelette du dessin
 
     # cv2.distanceTransform retourne float32 natif, sans buffer intermédiaire (2,H,W)
     # scipy.ndimage.distance_transform_edt alloue internement (2,H,W) float64 → 1.19 Go OOM

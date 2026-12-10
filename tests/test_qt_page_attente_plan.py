@@ -97,7 +97,8 @@ class TestFauxPipelineVersEcran:
         p = page()
         p.definir_serie(["a.pdf"])
 
-        def faux(source, dossier, params, on_step_start, on_step_done, on_entities, on_log):
+        def faux(source, dossier, params, on_step_start, on_step_done, on_entities, on_log,
+                 on_apercu=None):
             on_step_start("separation")
             on_step_done("separation", {})
             on_step_start("vectorisation")
