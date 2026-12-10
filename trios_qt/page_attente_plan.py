@@ -73,6 +73,13 @@ class PageAttentePlan(QWidget):
         self.badge = QLabel("En cours", self)
         self.badge.setObjectName("pastille_encours")
         ligne.addWidget(self.badge, 0)
+        # Pastilles d'information (ce que fait l'écran, comme 08_a).
+        self.pastilles_info = []
+        for texte in ("Plan scanné · vectorisation", "Sur ce PC · gratuit", "→ DXF AutoCAD"):
+            pastille = QLabel(texte, self)
+            pastille.setObjectName("pastille_info")
+            ligne.addWidget(pastille, 0)
+            self.pastilles_info.append(pastille)
         ligne.addStretch(1)
         self.bouton_mini = QPushButton("Mini-fenêtre", self)
         self.bouton_mini.setObjectName("action_secondaire")
@@ -129,6 +136,11 @@ class PageAttentePlan(QWidget):
         # Tout le scan tient dans la vue : pas de barres de défilement (on cadre, pas de scroll).
         self.vue.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.vue.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # Badge « DXF écrit » posé sur la vue, révélé à la fin (sur_evenement « fini »).
+        self.badge_dxf = QLabel("✓ DXF écrit", self.vue)
+        self.badge_dxf.setObjectName("badge_dxf_vue")
+        self.badge_dxf.move(12, 12)
+        self.badge_dxf.hide()
         v.addWidget(self.vue, 1)
         # Superposition DXF / scan : le curseur règle l'opacité du scan derrière le tracé.
         bas = QHBoxLayout()
@@ -196,9 +208,14 @@ class PageAttentePlan(QWidget):
             cv = QVBoxLayout(carte)
             cv.setContentsMargins(10, 8, 10, 8)
             cv.setSpacing(1)
+            haut = QHBoxLayout()
+            icone = QLabel("🗺", carte)
+            icone.setObjectName("icone_plan")
+            haut.addWidget(icone, 0)
             titre = QLabel(nom, carte)
             titre.setObjectName("type_nom")
-            cv.addWidget(titre)
+            haut.addWidget(titre, 1)
+            cv.addLayout(haut)
             etat = QLabel("en attente", carte)
             etat.setObjectName("type_colonnes")
             cv.addWidget(etat)
@@ -411,6 +428,8 @@ class PageAttentePlan(QWidget):
         self._minuteur.stop()
         self.badge.setText("Arrêté" if arrete else "Terminé")
         self.etape_courante.setText("")
+        if not arrete:
+            self.badge_dxf.show()          # « DXF écrit » seulement si la série va au bout
         if self._dernier_dxf:
             self.bouton_ouvrir_dxf.setVisible(True)
             self.bouton_ouvrir_dossier.setVisible(True)
@@ -424,6 +443,7 @@ class PageAttentePlan(QWidget):
         self.bouton_arreter.setVisible(True)
         self.bouton_ouvrir_dxf.setVisible(False)
         self.bouton_ouvrir_dossier.setVisible(False)
+        self.badge_dxf.hide()
 
     def _repolir(self, widget) -> None:
         widget.style().unpolish(widget)

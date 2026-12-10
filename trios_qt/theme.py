@@ -434,6 +434,22 @@ QPushButton[classe="nav"]:checked {{
     font-size: {int(t['aide'])}px;
     font-weight: 700;
 }}
+#pastille_info {{
+    background-color: {c['surface']};
+    color: {c['texte_secondaire']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(HAUTEUR_PASTILLE / 2)}px;
+    padding: 2px 10px;
+    font-size: {int(t['aide'])}px;
+}}
+#badge_dxf_vue {{
+    background-color: {_rgba(c['succes'], 0.85)};
+    color: {c['fond']};
+    border-radius: {int(r['bouton'])}px;
+    padding: 3px 10px;
+    font-size: {int(t['aide'])}px;
+    font-weight: 700;
+}}
 #pastille_termine {{
     background-color: {_rgba(c['succes'], 0.18)};
     color: {c['succes']};
