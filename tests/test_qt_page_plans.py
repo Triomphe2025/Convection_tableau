@@ -50,6 +50,13 @@ class TestExpert:
         p.champ_points.setText("250")
         assert p.params_courants()["max_samples"] == 250     # prime sur le niveau
 
+    def test_case_moteur_classique(self, page):
+        reglages.ecrire_mode_expert(True)
+        p = page()
+        assert "moteur" not in p.params_courants()           # décochée : moteur avancé par défaut
+        p.case_classique.setChecked(True)
+        assert p.params_courants()["moteur"] == "classique"  # cochée : ancien moteur
+
 
 class TestLancer:
 

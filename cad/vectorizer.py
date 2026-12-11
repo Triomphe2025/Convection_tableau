@@ -195,10 +195,15 @@ def _build_entities_from_paths(
     max_samples: int,
     on_entities=None,
     lot: int = 20,
+    hauteur_px: float = 0.0,
 ) -> list:
     """
     Construit les CadEntity depuis une liste de (path_xy, width_mm).
     path_xy est une liste de tuples (x, y) en pixels.
+
+    hauteur_px : hauteur de l'image en pixels. Fournie, y est inversé (y_mm = (hauteur−y)×scale)
+    car le DXF a l'axe y vers le haut alors que l'image l'a vers le bas — sinon le dessin sort
+    retourné (miroir vertical). 0 = pas d'inversion (compatibilité ascendante).
 
     on_entities (optionnel) reçoit des paquets [(calque, [(x_mm, y_mm), …]), …] au fur et à
     mesure, pour un tracé progressif à l'écran. Quand il est None, rien ne change : la liste
@@ -216,6 +221,8 @@ def _build_entities_from_paths(
             continue
         pts_arr = np.array(path_xy, dtype=float)  # shape (N, 2) — (x, y)
         pts_mm  = pts_arr * scale                  # passage en mm
+        if hauteur_px:                             # DXF y vers le haut : inverser (pas de miroir)
+            pts_mm[:, 1] = (hauteur_px - pts_arr[:, 1]) * scale
 
         lw = snap_lineweight(width_mm)
 
@@ -508,8 +515,8 @@ def repere_scan(source_path: Path, dossier_rendu: Optional[Path] = None) -> dict
     Rend le MÊME raster que le pipeline (TIF/PNG/JPG : image native pleine résolution ; PDF :
     page rendue au DPI de dpi_rendu_pdf), et renvoie de quoi mapper les entités (en mm = px*scale)
     vers ce raster : {image_path, dpi, scale (mm/px), w_px, h_px, y_vers_haut}. y_vers_haut est
-    False car _build_entities_from_paths pose mm = pixels*scale sans inverser y. Ne touche jamais
-    au DXF (fonction d'aperçu, jamais appelée par la vectorisation).
+    True car _build_entities_from_paths pose mm = (hauteur−y)*scale (DXF y vers le haut) ; l'écran
+    réinverse pour aligner sur le scan (y vers le bas). Ne touche jamais au DXF (aperçu seul).
     """
     source_path = Path(source_path)
     if source_path.suffix.lower() == '.pdf':
@@ -529,7 +536,7 @@ def repere_scan(source_path: Path, dossier_rendu: Optional[Path] = None) -> dict
         _PILImage.frombytes('L', (pix.w, pix.h), pix.samples).save(str(chemin))
         doc.close()
         return {'image_path': str(chemin), 'dpi': dpi, 'scale': 25.4 / dpi,
-                'w_px': int(pix.w), 'h_px': int(pix.h), 'y_vers_haut': False}
+                'w_px': int(pix.w), 'h_px': int(pix.h), 'y_vers_haut': True}
     # TIF/PNG/JPG : le pipeline lit l'image telle quelle (pleine résolution, cv2). On lit les dims
     # avec cv2 (mêmes pixels que les entités) et le DPI dans les métadonnées (PIL).
     import tempfile
@@ -545,7 +552,7 @@ def repere_scan(source_path: Path, dossier_rendu: Optional[Path] = None) -> dict
     img = cv2.imread(str(source_path), cv2.IMREAD_GRAYSCALE)
     if img is None:
         return {'image_path': str(source_path), 'dpi': dpi, 'scale': 25.4 / dpi,
-                'w_px': 0, 'h_px': 0, 'y_vers_haut': False}
+                'w_px': 0, 'h_px': 0, 'y_vers_haut': True}
     h_px, w_px = img.shape[:2]
     scale = 25.4 / dpi
     image_path = str(source_path)
@@ -568,7 +575,7 @@ def repere_scan(source_path: Path, dossier_rendu: Optional[Path] = None) -> dict
             h_px, w_px = rendu.shape[:2]
             scale = scale / k            # mm par pixel de l'aperçu réduit
     return {'image_path': image_path, 'dpi': dpi, 'scale': scale,
-            'w_px': int(w_px), 'h_px': int(h_px), 'y_vers_haut': False}
+            'w_px': int(w_px), 'h_px': int(h_px), 'y_vers_haut': True}
 
 
 def _vectorize_pdf_raster(
@@ -943,7 +950,7 @@ def vectorize(
     _step_start("vectorisation")
     _log(f"  Vectorisation : {len(paths_with_widths)} chemins → entités DXF...")
     entities = _build_entities_from_paths(paths_with_widths, scale, max_samples,
-                                          on_entities=on_entities)
+                                          on_entities=on_entities, hauteur_px=_h_px)
 
     # Garde-fou anti-doublons via Shapely (safety net post-assemblage)
     n_ent_before = len(entities)

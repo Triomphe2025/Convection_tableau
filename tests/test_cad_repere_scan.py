@@ -38,7 +38,7 @@ class TestRepereTif:
         assert (r["w_px"], r["h_px"]) == (300, 200)       # pleine résolution
         assert abs(r["scale"] - 25.4 / 150) < 1e-9        # mm/px
         assert r["dpi"] == 150.0
-        assert r["y_vers_haut"] is False                  # mm = px*scale, y vers le bas
+        assert r["y_vers_haut"] is True                   # mm = (hauteur-y)*scale, DXF y haut
 
     def test_grand_scan_reduit_et_scale_ajuste(self, tmp_path, monkeypatch):
         from PIL import Image
@@ -86,4 +86,4 @@ class TestReperePdf:
         assert abs(r["scale"] - 25.4 / dpi) < 1e-9
         img = Path(r["image_path"])
         assert img.exists() and img.suffix == ".png"      # une image est bien rendue derrière
-        assert r["y_vers_haut"] is False
+        assert r["y_vers_haut"] is True

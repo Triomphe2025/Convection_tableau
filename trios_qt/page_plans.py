@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QButtonGroup, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -98,6 +98,10 @@ class PagePlans(QWidget):
         exp.addWidget(QLabel("Seuil texte (px)", self.bloc_expert))
         self.champ_seuil = QLineEdit(self.bloc_expert)
         exp.addWidget(self.champ_seuil)
+        # Moteur classique : ancien pipeline, seulement pour comparer la qualité.
+        self.case_classique = QCheckBox("Moteur classique", self.bloc_expert)
+        self.case_classique.setToolTip("Ancien moteur de plans — pour comparer la qualité")
+        exp.addWidget(self.case_classique)
         v.addWidget(self.bloc_expert)
         self.bloc_expert.setVisible(reglages.lire_mode_expert())
         self._remplir_expert()
@@ -170,6 +174,8 @@ class PagePlans(QWidget):
         if not self.bloc_expert.isHidden():   # Mode expert actif (robuste sans fenêtre affichée)
             p["max_samples"] = self._entier(self.champ_points.text(), p["max_samples"])
             p["text_thresh_px"] = self._entier(self.champ_seuil.text(), p["text_thresh_px"])
+            if self.case_classique.isChecked():
+                p["moteur"] = "classique"
         return p
 
     @staticmethod

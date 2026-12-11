@@ -145,28 +145,35 @@ def convert_to_dxf(
             # Rescale 0.0→1.0 vers la plage 0.15→0.70 allouée au raster
             _progress(0.15 + frac * 0.55, f"Vectorisation page {int(frac * n_pages)}/{n_pages}…")
 
-        # Tenter le pipeline vectorizer avancé (spline + graphe topologique)
-        try:
-            from .vectorizer import vectorize as _vectorize
-            doc_cad = _vectorize(
-                source_path,
-                page_indices=page_indices,
-                on_log=_log,
-                on_step_start=on_step_start,
-                on_step_done=on_step_done,
-                params=params,
-                on_entities=on_entities,
-                on_apercu=on_apercu,
-            )
-        except Exception as _vec_err:
-            _log(f"⚠ Vectorizer échoué ({type(_vec_err).__name__}: {_vec_err})")
-            _log("  ⚠ Pipeline de secours activé — résultat potentiellement moins précis")
+        # Mode expert « moteur de plans classique » : ancien pipeline (comparaison qualité).
+        if (params or {}).get('moteur') == 'classique':
+            _log("━━ Moteur de plans classique (Mode expert)")
             from .raster_tif_extractor import extract_raster_tif
             doc_cad = extract_raster_tif(
-                source_path, page_indices,
-                on_progress=_raster_progress,
-                on_log=_log,
-            )
+                source_path, page_indices, on_progress=_raster_progress, on_log=_log)
+        else:
+            # Pipeline vectorizer avancé (spline + graphe topologique)
+            try:
+                from .vectorizer import vectorize as _vectorize
+                doc_cad = _vectorize(
+                    source_path,
+                    page_indices=page_indices,
+                    on_log=_log,
+                    on_step_start=on_step_start,
+                    on_step_done=on_step_done,
+                    params=params,
+                    on_entities=on_entities,
+                    on_apercu=on_apercu,
+                )
+            except Exception as _vec_err:
+                _log(f"⚠ Vectorizer échoué ({type(_vec_err).__name__}: {_vec_err})")
+                _log("  ⚠ Pipeline de secours activé — résultat potentiellement moins précis")
+                from .raster_tif_extractor import extract_raster_tif
+                doc_cad = extract_raster_tif(
+                    source_path, page_indices,
+                    on_progress=_raster_progress,
+                    on_log=_log,
+                )
 
         n_pages_ok = len(doc_cad.pages)
         n_entities = sum(len(p.entities) for p in doc_cad.pages)
