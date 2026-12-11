@@ -49,6 +49,22 @@ def _preprocess(gray):
     return cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
 
 
+def _masques_texte_geometrie(labels, stats, seuil_px):
+    """Tri vectorisé des composantes → (géométrie bool, texte bool) HxW ; fond (label 0) exclu.
+
+    Remplace la boucle par composante (coût composantes × taille image) par une seule indexation
+    labels → masque : une composante est « texte » si son plus grand côté est < seuil_px (strict).
+    """
+    import cv2
+    import numpy as np
+    grand_cote = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
+    est_texte = grand_cote < seuil_px          # par étiquette
+    est_texte[0] = False                        # le fond n'est ni texte ni géométrie
+    texte = est_texte[labels]                   # indexation étiquette → pixel (une passe)
+    geom = (labels > 0) & ~texte
+    return geom, texte
+
+
 def _separate_text_geometry(binary, dpi: float, text_max_dim_mm: float = 7.62):
     """
     Sépare texte/symboles (petites composantes) de la géométrie (grandes composantes).
@@ -57,20 +73,9 @@ def _separate_text_geometry(binary, dpi: float, text_max_dim_mm: float = 7.62):
     import cv2
     import numpy as np
     text_max_dim_px = int(text_max_dim_mm * dpi / 25.4)   # DPI-agnostique
-    n_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
-        binary, connectivity=8
-    )
-    geom = np.zeros_like(binary)
-    text = np.zeros_like(binary)
-    for lbl in range(1, n_labels):
-        w = stats[lbl, cv2.CC_STAT_WIDTH]
-        h = stats[lbl, cv2.CC_STAT_HEIGHT]
-        mask = (labels == lbl).astype(np.uint8) * 255
-        if max(w, h) < text_max_dim_px:
-            text = cv2.bitwise_or(text, mask)
-        else:
-            geom = cv2.bitwise_or(geom, mask)
-    return geom, text
+    _n, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+    geom_b, texte_b = _masques_texte_geometrie(labels, stats, text_max_dim_px)
+    return geom_b.astype(np.uint8) * 255, texte_b.astype(np.uint8) * 255
 
 
 def _skeletonize(binary) -> object:

@@ -823,18 +823,13 @@ def vectorize(
             text_mask = np.zeros_like(fg)
             line_mask = fg
     else:
-        # Fallback manuel : seuil converti en pixels effectifs via scale (mm/px)
+        # Fallback : seuil converti en pixels effectifs via scale (mm/px), tri vectorisé partagé
+        from .raster_tif_extractor import _masques_texte_geometrie
         _text_thresh_px_eff = max(3, int(_text_thresh_mm / scale))
-        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
-        text_mask = np.zeros_like(fg)
-        line_mask = np.zeros_like(fg)
-        for lbl in range(1, num_labels):
-            w_comp = stats[lbl, cv2.CC_STAT_WIDTH]
-            h_comp = stats[lbl, cv2.CC_STAT_HEIGHT]
-            if max(w_comp, h_comp) < _text_thresh_px_eff:
-                text_mask[labels == lbl] = 1
-            else:
-                line_mask[labels == lbl] = 1
+        _num, labels, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
+        geom_b, texte_b = _masques_texte_geometrie(labels, stats, _text_thresh_px_eff)
+        text_mask = texte_b.astype(np.uint8)
+        line_mask = geom_b.astype(np.uint8)
     n_text = int(text_mask.sum())
     n_geom = int(line_mask.sum())
     _log(f"  Texte : {n_text} px | Géométrie : {n_geom} px")
