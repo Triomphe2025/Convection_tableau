@@ -89,3 +89,31 @@ sauvegarde, jamais main ; tests verts et flake8 propre avant chaque commit ; mê
 données client hors du dépôt ; ne lis pas cle_privee_ed25519.bin ni TriosSeconverter_prive ; essais
 uniquement sur des copies ; captures prises depuis la fenêtre principale. Plan d'abord, puis
 l'étape 0 ou 1, et rapport.
+
+---
+
+## Addendum (2026-12-11) — fichiers de référence + étape 0-bis
+
+Fichiers de référence copiés dans references/plans_valides/P1B-C-204-037/ (jamais commités) :
+P1B-C-204-037-001.tif, P1B-C-204-037-002.tif, P1B.C.PRE.ECL.204.037.dxf. Source :
+C:\Users\Triomphe Tchounda\Downloads\document listing opidis\ (scans dans doc_a_traiter\…\OneDrive_1_04-08-2026\,
+DXF final dans DOC FINAL\plans 2D DWG\TACHE30_LOT47\).
+
+Étape 0-bis (AVANT l'étape 0) — vitesse de la séparation texte/traits (98 % du temps) :
+- cad/raster_tif_extractor.py::_separate_text_geometry boucle sur chaque composante (~2 600 sur un
+  A0 à 200 DPI) et, à chaque tour, compare toute l'image (labels == lbl) puis fait un bitwise_or
+  pleine image. Coût proportionnel à (nombre de composantes × taille de l'image). Même boucle dans
+  le chemin de secours de cad/vectorizer.py (vers les lignes 828-837).
+- Remplacer par un tri vectorisé : un tableau booléen par étiquette, calculé depuis stats
+  (max(largeur, hauteur) < seuil, fond exclu), puis une indexation labels → masque en une seule
+  passe. Méthode mesurée sur P1B-C-204-037-001.tif : 1,1 s au lieu d'environ 6 min, masques
+  identiques au pixel près.
+- [test] Masques identiques au pixel près à l'ancienne fonction (gardée comme référence) sur une
+  image fabriquée avec des composantes de tailles variées, y compris exactement au seuil. DXF
+  identique (même signature que main) sur un TIF fabriqué. Mutation : seuil décalé d'un pixel → rouge.
+- Donner la nouvelle durée de chaque étape sur la copie de 00169325.tif et sur P1B-C-204-037-001.tif.
+
+Observations du DXF de référence (pour le banc, étape 1) : modelspace en 3 bandes (001 en haut avec
+176 PM ; 002 au milieu ; vue d'ensemble en bas) ; présentations 001/002/003/004/PGDG ; 767 MTEXT,
+677 LINE, 361 SPLINE, 332 CIRCLE, 312 LWPOLYLINE, 60 HATCH, 40 INSERT (EP, J, Liste_Folio,
+TITREFOLIO), 21 ARC ; la plupart des entités sur le calque 0.
