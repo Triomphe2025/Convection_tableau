@@ -117,3 +117,25 @@ Observations du DXF de référence (pour le banc, étape 1) : modelspace en 3 ba
 176 PM ; 002 au milieu ; vue d'ensemble en bas) ; présentations 001/002/003/004/PGDG ; 767 MTEXT,
 677 LINE, 361 SPLINE, 332 CIRCLE, 312 LWPOLYLINE, 60 HATCH, 40 INSERT (EP, J, Liste_Folio,
 TITREFOLIO), 21 ARC ; la plupart des entités sur le calque 0.
+
+## Correction de méthode — calage du banc (2026-12-11, après étape 0 validée)
+
+Méthode « coins du cadre / enveloppe » REFUSÉE : le DXF produit porte le bord de la feuille scannée,
+le cartouche d'origine et la légende, alors que la bande de référence ne contient que le dessin du
+tunnel (mes cadres A3 et cartouches sont dans les présentations). Coins et enveloppe ne se
+correspondent donc pas, et le calage serait faux sans que ça se voie. Méthode retenue pour l'étape 1 :
+1. Caler la RÉFÉRENCE sur le SCAN, pas sur le DXF produit. Le DXF produit est déjà dans le repère du
+   scan (pixel × scale, y inversé) → d'où le lien produit ↔ référence.
+2. Calage automatique : rastériser la bande de référence, puis chercher la similitude (échelle,
+   rotation, translation, SANS réflexion) qui la superpose au scan — points caractéristiques
+   (ORB/AKAZE) + RANSAC, puis affinage (ECC, ou ICP sur les traits). Échelle initialisée sur les
+   textes PM présents des deux côtés si possible.
+3. Qualité du calage TOUJOURS rapportée : résidu RMS en mm (échelle papier) et % des traits de la
+   référence qui tombent sur de l'encre du scan à moins de 1 mm. Sous 80 % ou réflexion détectée →
+   le banc REFUSE de donner des scores et le dit clairement.
+4. Repli : calage.json (3 paires de points référence ↔ scan) à côté de la référence, prioritaire.
+5. Preuve visuelle à chaque calcul : un PNG de la bande de référence calée, dessinée en couleur
+   par-dessus le scan, joint à chaque rapport de mesure.
+6. Bandes : 001 en haut, 002 au milieu, vue d'ensemble en bas (non comparée pour l'instant).
+Reste validé : scores par bande, JSON daté dans mesures/, ~0 % attendu au départ pour textes,
+cercles et blocs.
