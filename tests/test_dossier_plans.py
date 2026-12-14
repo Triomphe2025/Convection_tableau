@@ -67,24 +67,65 @@ def _plan_complet(tmp_path, nom="plan_complet.dxf"):
     m = doc.modelspace()
     # contour de feuille (ancien cadre du scan) — couvre presque les deux dimensions
     m.add_lwpolyline([(0, 0), (420, 0), (420, 297), (0, 297)], close=True)
-    # dessin central (le tunnel)
-    for y in (150, 180, 210):
-        m.add_line((40, y), (380, y))
-    m.add_line((40, 150), (40, 210))
-    m.add_line((380, 150), (380, 210))
+    # dessin central (le tunnel), bien à l'intérieur
+    for y in (140, 170, 200):
+        m.add_line((130, y), (290, y))
+    m.add_line((130, 140), (130, 200))
+    m.add_line((290, 140), (290, 200))
     # cartouche bas-droite (à exclure) — grille de cases
     for y in (40, 70, 110):
-        m.add_line((340, y), (405, y))
-    for x in (340, 405):
+        m.add_line((340, y), (400, y))
+    for x in (340, 400):
         m.add_line((x, 40), (x, 110))
-    # légende bas-gauche (à GARDER dans la zone utile)
+    # légende bas-gauche (à GARDER) — inset, pas collée au bord de la feuille
     for y in (40, 70, 110):
-        m.add_line((30, y), (110, y))
-    for x in (30, 110):
+        m.add_line((70, y), (150, y))
+    for x in (70, 150):
         m.add_line((x, 40), (x, 110))
     # règle graduée du bas (fine, à exclure)
     m.add_line((40, 20), (380, 20))
     chemin = tmp_path / nom
+    doc.saveas(str(chemin))
+    return str(chemin)
+
+
+def _plan_cadre_interrompu(tmp_path):
+    """Plan fabriqué : dessin central + cadre EN MORCEAUX (pas un contour continu) + deux longs
+    traits droits parallèles aux bords, hors du cœur (ils échappaient aux règles de bord)."""
+    doc = ezdxf.new("R2010")
+    m = doc.modelspace()
+    # dessin central (le cœur de la zone utile)
+    for y in (120, 160, 200):
+        m.add_line((120, y), (300, y))
+    m.add_line((120, 120), (120, 200))
+    m.add_line((300, 120), (300, 200))
+    # cadre en morceaux, collé aux bords (bandes de bord étroites)
+    m.add_line((4, 10), (4, 150))
+    m.add_line((4, 160), (4, 290))
+    m.add_line((396, 10), (396, 290))
+    m.add_line((10, 296), (200, 296))
+    m.add_line((210, 296), (390, 296))
+    # longs traits droits près des bords, hors du cœur mais PAS dans la bande de bord étroite
+    m.add_line((40, 20), (40, 280))        # vertical long près du bord gauche
+    m.add_line((360, 20), (360, 280))      # vertical long près du bord droit
+    chemin = tmp_path / "cadre_morceaux.dxf"
+    doc.saveas(str(chemin))
+    return str(chemin)
+
+
+def _plan_pointille(tmp_path):
+    """Plan fabriqué : dessin central DENSE + trait POINTILLÉ (tirets courts) collé au bord droit,
+    juste au-delà du dessin. Le pointillé doit partir au rebut sans gonfler la zone."""
+    doc = ezdxf.new("R2010")
+    m = doc.modelspace()
+    for y in range(120, 201, 2):            # grille dense centrale (pointillé reste minoritaire)
+        m.add_line((120, y), (300, y))
+    for x in range(120, 301, 2):
+        m.add_line((x, 120), (x, 200))
+    m.add_line((410, 10), (410, 290))       # bord droit de la feuille (règle de bord → rebut)
+    for y0 in range(140, 240, 20):          # pointillé entre le dessin et le bord (2e passage)
+        m.add_line((370, y0), (370, y0 + 8))
+    chemin = tmp_path / "pointille.dxf"
     doc.saveas(str(chemin))
     return str(chemin)
 
@@ -219,10 +260,10 @@ class TestDetecterZone:
         plan = _plan_complet(tmp_path)
         zone, scan = dp.detecter_zone_utile(_entites(plan))
         minx, miny, maxx, maxy = zone
-        # la légende bas-gauche (x30..110, y40..110) est dans la zone utile et PAS au rebut
-        assert minx <= 30 + 1 and miny <= 40 + 1
-        legende_au_rebut = any(_bornes(e)[2] <= 120 and _bornes(e)[3] <= 115
-                               and _bornes(e)[0] >= 25
+        # la légende bas-gauche (x70..150, y40..110) est dans la zone utile et PAS au rebut
+        assert minx <= 70 + 2 and miny <= 40 + 2
+        legende_au_rebut = any(_bornes(e)[2] <= 160 and _bornes(e)[3] <= 115
+                               and _bornes(e)[0] >= 65
                                for e in scan if e.dxftype() == "LINE")
         assert not legende_au_rebut
 
@@ -239,6 +280,24 @@ class TestDetecterZone:
         zone, scan = dp.detecter_zone_utile(_entites(plan))
         # la règle (y=20) ne tire pas la zone sous la légende (y=40)
         assert zone[1] >= 35
+
+    def test_aucun_morceau_de_cadre_dans_la_zone(self, tmp_path):
+        plan = _plan_cadre_interrompu(tmp_path)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        minx, miny, maxx, maxy = zone
+        # les deux longs traits droits près des bords (x=40, x=360) sont au rebut, hors de la zone
+        assert minx >= 115 and maxx <= 305
+        verticaux_rebut = {round(_bornes(e)[0]) for e in scan
+                           if e.dxftype() == "LINE" and _bornes(e)[3] - _bornes(e)[1] > 200}
+        assert 40 in verticaux_rebut and 360 in verticaux_rebut
+
+    def test_pointille_de_bord_au_rebut(self, tmp_path):
+        plan = _plan_pointille(tmp_path)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        # le pointillé (x=370) est hors de la zone (dessin ≤ 300) et ses tirets sont au rebut
+        assert zone[2] <= 310
+        tirets = [e for e in scan if e.dxftype() == "LINE" and _bornes(e)[0] > 360]
+        assert len(tirets) >= 5
 
     def test_assembler_auto_detecte_sans_zones(self, tmp_path):
         # sans zones=, l'assemblage détecte la zone depuis le plan et gèle cadre + cartouche

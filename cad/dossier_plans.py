@@ -96,14 +96,55 @@ def detecter_zone_utile(entites, cfg=None):
                 and ys.max() < gy0 + cfg.PLANS_CARTOUCHE_COIN_Y * H:
             roles[i] = "cartouche"
 
-    utile = [p for i, (e, p) in enumerate(polys) if roles[i] == "utile"]
-    if utile:
-        pts = np.vstack(utile)
+    def _bornes_pct(polys_pts):
+        pts = np.vstack(polys_pts)
         t = cfg.PLANS_ZONE_TRIM
-        zone = (float(np.quantile(pts[:, 0], t)), float(np.quantile(pts[:, 1], t)),
+        return (float(np.quantile(pts[:, 0], t)), float(np.quantile(pts[:, 1], t)),
                 float(np.quantile(pts[:, 0], 1 - t)), float(np.quantile(pts[:, 1], 1 - t)))
-    else:
-        zone = (gx0, gy0, gx1, gy1)
+
+    def _trait_de_bord(p):
+        # long trait droit vertical près du bord gauche/droit, ou horizontal près du bord haut/bas
+        xs, ys = p[:, 0], p[:, 1]
+        dx, dy = xs.max() - xs.min(), ys.max() - ys.min()
+        b, cx, cy = cfg.PLANS_CADRE_BORDURE, float(xs.mean()), float(ys.mean())
+        vert = (dy > cfg.PLANS_CADRE_TRAIT_LONG * H and dx < cfg.PLANS_CADRE_TRAIT_DROIT * W
+                and (cx < gx0 + b * W or cx > gx1 - b * W))
+        horiz = (dx > cfg.PLANS_CADRE_TRAIT_LONG * W and dy < cfg.PLANS_CADRE_TRAIT_DROIT * H
+                 and (cy < gy0 + b * H or cy > gy1 - b * H))
+        return vert or horiz
+
+    # morceau de cadre resté : long trait droit près d'un bord, hors du cœur du dessin → rebut. Le
+    # cœur en percentile garde les traits de bord DANS la masse dense du dessin (rails, poteaux).
+    candidats = [i for i, (e, p) in enumerate(polys) if roles[i] == "utile" and _trait_de_bord(p)]
+    coeur = [p for i, (e, p) in enumerate(polys) if roles[i] == "utile" and i not in candidats]
+    base = coeur or [p for i, (e, p) in enumerate(polys) if roles[i] == "utile"]
+    if base and candidats:
+        cz = _bornes_pct(base)
+        for i in candidats:
+            xs, ys = polys[i][1][:, 0], polys[i][1][:, 1]
+            cx, cy = float(xs.mean()), float(ys.mean())
+            if cx < cz[0] or cx > cz[2] or cy < cz[1] or cy > cz[3]:
+                roles[i] = "cadre"
+
+    utile = [p for i, (e, p) in enumerate(polys) if roles[i] == "utile"]
+    zone = _bornes_pct(utile) if utile else (gx0, gy0, gx1, gy1)
+
+    # 2e passage : trait fin près d'un bord et ENTIÈREMENT au-delà de la zone utile (pointillé de
+    # cadre resté juste hors du dessin). Sûr : la zone contient déjà tout le contenu dense.
+    b, dr = cfg.PLANS_CADRE_BORDURE, cfg.PLANS_CADRE_TRAIT_DROIT
+    for i, (e, p) in enumerate(polys):
+        if roles[i] != "utile":
+            continue
+        xs, ys = p[:, 0], p[:, 1]
+        dx, dy = xs.max() - xs.min(), ys.max() - ys.min()
+        cx, cy = float(xs.mean()), float(ys.mean())
+        hors_v = dx < dr * W and ((xs.min() > zone[2] and cx > gx1 - b * W)
+                                  or (xs.max() < zone[0] and cx < gx0 + b * W))
+        hors_h = dy < dr * H and ((ys.min() > zone[3] and cy > gy1 - b * H)
+                                  or (ys.max() < zone[1] and cy < gy0 + b * H))
+        if hors_v or hors_h:
+            roles[i] = "cadre"
+
     rebut = [e for i, (e, p) in enumerate(polys) if roles[i] != "utile"]
     return zone, rebut
 

@@ -1078,6 +1078,11 @@ class Config:
     PLANS_REGLE_BANDE: float = 0.09               # règle du bas : bande basse (part de hauteur)
     PLANS_REGLE_FINESSE: float = 0.03             # règle du bas : entité fine (part de hauteur)
     PLANS_ZONE_TRIM: float = 0.004               # percentile rogné de chaque côté (traits isolés)
+    # Morceau de cadre resté hors des règles ci-dessus : trait long, droit, parallèle à un bord,
+    # près de ce bord, et hors du cœur du dessin (densité). → rebut aussi.
+    PLANS_CADRE_TRAIT_LONG: float = 0.3           # longueur mini (part de la dimension)
+    PLANS_CADRE_TRAIT_DROIT: float = 0.03        # épaisseur maxi (part perpendiculaire) = droit
+    PLANS_CADRE_BORDURE: float = 0.15            # près d'un bord (le dessin central reste)
 
     # ========================================
     # 🔧 MÉTHODES UTILITAIRES
