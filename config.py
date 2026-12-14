@@ -1040,6 +1040,27 @@ class Config:
     CAD_APERCU_MAX_PX: int = 4000
 
     # ========================================
+    # 📁 DOSSIER DE PLANS (étape 2 — mise en dossier depuis un gabarit)
+    # ========================================
+    # Gabarit = DXF choisi une fois par l'utilisateur (Réglages > Plans, dossier perso, jamais
+    # dans le dépôt) : on en importe les blocs et calques et on en lit l'échelle des fenêtres.
+    PLANS_GABARIT: str = ""                       # chemin du gabarit (vide = à régler)
+    # Échelle (papier/modèle) des fenêtres de contenu : LUE sur ces présentations du gabarit,
+    # défaut seulement si absente. Lue = 0,25 (1/4) sur les présentations 002/003 du gabarit type.
+    PLANS_PRESENTATIONS_ECHELLE = ("002", "003")
+    PLANS_ECHELLE_VUE_DEFAUT: float = 0.25
+    PLANS_BLOC_CADRE: str = "CadreA3-h"           # cadre A3 importé du gabarit
+    PLANS_BLOC_CARTOUCHE_FOLIO: str = "136_cartouche_transpole"
+    # Mappage champ du dossier → étiquette d'attribut du cartouche folio (jamais codé en dur).
+    PLANS_CARTOUCHE_FOLIO_TAGS = {
+        "folio": "FOLIO", "indice": "INDICE",
+        "titre": "TITRE_DOCUMENT", "ref": "REF_PRINCIPAL",
+    }
+    PLANS_FOLIO_DEPART: int = 2                    # 1er folio de plan (après PGDG et 001)
+    PLANS_FOLIO_FORMAT: str = "{:03d}"            # numéro de folio (002, 003…)
+    PLANS_ECART_PLANS: float = 200.0              # écart (unités modèle) entre deux plans posés
+
+    # ========================================
     # 🔧 MÉTHODES UTILITAIRES
     # ========================================
 
