@@ -5,7 +5,6 @@ SCAN par similitude sans réflexion, qualité du calage toujours rapportée (RMS
 la référence sur l'encre du scan), refus sous 80 % ou si réflexion ; repli calage.json (3 paires).
 """
 import json
-import math
 
 import pytest
 
@@ -95,67 +94,17 @@ class TestDensifier:
         assert d.max() <= 1.001
 
 
-class TestSimilitude:
+class TestAffineDepuisPaires:
 
-    def test_recupere_echelle_rotation_translation(self):
-        src = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [2.0, 3.0]])
-        s, th = 2.0, math.radians(30)
-        R = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
-        t = np.array([5.0, -3.0])
-        dst = (s * src @ R.T) + t
-        sim = mp.similitude_depuis_paires(src, dst)
-        assert abs(sim["s"] - 2.0) < 1e-6
-        assert np.allclose(sim["R"], R, atol=1e-6)
-        assert np.allclose(sim["t"], t, atol=1e-6)
-        assert np.linalg.det(sim["R"]) > 0        # rotation propre, pas de réflexion
-
-    def test_appliquer_retrouve_dst(self):
-        src = np.array([[0.0, 0.0], [1.0, 2.0], [3.0, 1.0]])
-        sim = {"s": 1.5, "R": np.eye(2), "t": np.array([2.0, 4.0])}
-        out = mp.appliquer_similitude(sim, src)
-        assert np.allclose(out, 1.5 * src + np.array([2.0, 4.0]))
-
-
-class TestReflexion:
-
-    def test_rotation_propre_non_reflexion(self):
-        th = math.radians(40)
-        R = np.array([[math.cos(th), -math.sin(th)], [math.sin(th), math.cos(th)]])
-        assert mp.est_reflexion(R) is False
-
-    def test_miroir_detecte(self):
-        assert mp.est_reflexion(np.array([[1.0, 0.0], [0.0, -1.0]])) is True
-
-
-class TestVerdictCalageAuto:
-
-    def test_etendue_relative_point_effondre(self):
-        polys = [np.array([[100.0, 100.0], [101.0, 101.0]])]   # réf calée réduite à un point
-        assert mp.etendue_relative(polys, 1000, 1000) < 0.05
-
-    def test_etendue_relative_plein_cadre(self):
-        polys = [np.array([[20.0, 20.0], [980.0, 980.0]])]
-        assert mp.etendue_relative(polys, 1000, 1000) > 0.8
-
-    def test_verdict_bon_calage(self):
-        ok, _ = mp.verdict_calage_auto({"inliers": 40, "inliers_flip": 10, "reflexion": False},
-                                       etendue_rel=0.9)
-        assert ok is True
-
-    def test_verdict_refuse_reflexion(self):
-        ok, r = mp.verdict_calage_auto({"inliers": 40, "inliers_flip": 10, "reflexion": True},
-                                       etendue_rel=0.9)
-        assert ok is False and "réflexion" in r.lower()
-
-    def test_verdict_refuse_ambigu_symetrie(self):
-        ok, r = mp.verdict_calage_auto({"inliers": 55, "inliers_flip": 64, "reflexion": False},
-                                       etendue_rel=0.9)
-        assert ok is False and "ambig" in r.lower()
-
-    def test_verdict_refuse_etendue_faible(self):
-        ok, r = mp.verdict_calage_auto({"inliers": 40, "inliers_flip": 10, "reflexion": False},
-                                       etendue_rel=0.02)
-        assert ok is False
+    def test_affine_avec_inversion_y(self):
+        # px = 5·X + 100 ; py = −5·Y + 200 : l'inversion de y (réflexion) doit être conservée.
+        src = [[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]]
+        dst = [[100.0, 200.0], [150.0, 200.0], [100.0, 150.0]]
+        M = mp.affine_depuis_paires(src, dst)
+        out = mp._appliquer_affine(M, [[0.0, 0.0], [10.0, 10.0]])
+        assert np.allclose(out[0], [100.0, 200.0], atol=1e-6)
+        assert np.allclose(out[1], [150.0, 150.0], atol=1e-6)
+        assert np.linalg.det(M[:, :2]) < 0        # réflexion ref(y haut) → scan(y bas) conservée
 
 
 class TestCouverture:
@@ -178,18 +127,29 @@ class TestCouverture:
         assert pct < 0.05
 
 
-class TestRms:
+class TestCalerCorrelation:
 
-    def test_calage_parfait_rms_nul(self):
-        src = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 0.0]])
-        sim = {"s": 1.0, "R": np.eye(2), "t": np.zeros(2)}
-        assert mp.rms_mm(src, src, sim, scale_mm_px=1.0) < 1e-9
+    def _ref_et_scan(self, S, Tx, Ty, w=900, h=760):
+        import cv2
+        segs = [((10, 10), (90, 10)), ((10, 10), (10, 70)),
+                ((10, 40), (60, 40)), ((90, 10), (70, 60))]      # forme asymétrique en x et y
+        polys = [np.array([[a[0], a[1]], [b[0], b[1]]], float) for a, b in segs]
+        img = np.full((h, w), 255, np.uint8)
+        for a, b in segs:                                        # scan : px=S·X+Tx, py=−S·Y+Ty
+            cv2.line(img, (int(S * a[0] + Tx), int(-S * a[1] + Ty)),
+                     (int(S * b[0] + Tx), int(-S * b[1] + Ty)), 0, 3)
+        return polys, img
 
-    def test_decalage_connu(self):
-        src = np.array([[0.0, 0.0], [2.0, 0.0]])
-        dst = src + np.array([3.0, 0.0])          # 3 px de décalage constant
-        sim = {"s": 1.0, "R": np.eye(2), "t": np.zeros(2)}
-        assert abs(mp.rms_mm(src, dst, sim, scale_mm_px=2.0) - 6.0) < 1e-6  # 3 px × 2 mm/px
+    def test_recupere_echelle_connue(self):
+        S = 7.0
+        polys, scan = self._ref_et_scan(S, Tx=100, Ty=620)
+        Mcal, diag = mp.caler_par_correlation(polys, scan)
+        assert Mcal is not None
+        assert abs(diag["scale"] - S) / S < 0.12                 # échelle retrouvée
+        # Un point de référence connu doit retomber sur sa position réelle du scan (±~1,5 pas).
+        cible = np.array([S * 50 + 100, -S * 40 + 620])
+        obtenu = mp._appliquer_affine(Mcal, [[50.0, 40.0]])[0]
+        assert np.linalg.norm(obtenu - cible) < 12.0
 
 
 class TestScoresEntites:

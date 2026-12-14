@@ -117,36 +117,17 @@ def densifier(points, pas):
     return np.array(out)
 
 
-def similitude_depuis_paires(src, dst):
-    """Similitude (échelle, rotation propre, translation) par Umeyama — jamais de réflexion."""
+def affine_depuis_paires(src, dst):
+    """Affine 2×3 ref → scan par moindres carrés (≥3 paires) ; inversion de y / réflexion permises.
+
+    Contrairement à une similitude propre, on n'interdit PAS la réflexion : le repère de la
+    référence (y vers le haut) et celui du scan (y vers le bas) diffèrent par une inversion de y.
+    """
     import numpy as np
     src = np.asarray(src, float)
     dst = np.asarray(dst, float)
-    mu_s, mu_d = src.mean(0), dst.mean(0)
-    s0, d0 = src - mu_s, dst - mu_d
-    cov = (d0.T @ s0) / len(src)
-    U, D, Vt = np.linalg.svd(cov)
-    S = np.eye(2)
-    if np.linalg.det(U) * np.linalg.det(Vt) < 0:     # force une rotation propre
-        S[1, 1] = -1
-    R = U @ S @ Vt
-    var_s = (s0 ** 2).sum() / len(src)
-    scale = float((D * np.diag(S)).sum() / var_s) if var_s > 0 else 1.0
-    t = mu_d - scale * (R @ mu_s)
-    return {"s": scale, "R": R, "t": t}
-
-
-def appliquer_similitude(sim, pts):
-    import numpy as np
-    pts = np.asarray(pts, float)
-    return (sim["s"] * pts @ sim["R"].T) + sim["t"]
-
-
-def _matrice_2x3(sim):
-    import numpy as np
-    M = np.zeros((2, 3))
-    M[:, :2] = sim["s"] * sim["R"]
-    M[:, 2] = sim["t"]
+    A = np.column_stack([src, np.ones(len(src))])     # [X, Y, 1]
+    M = np.linalg.lstsq(A, dst, rcond=None)[0].T      # (2, 3)
     return M
 
 
@@ -154,41 +135,6 @@ def _appliquer_affine(M, pts):
     import numpy as np
     pts = np.asarray(pts, float)
     return pts @ M[:, :2].T + M[:, 2]
-
-
-def est_reflexion(mat2x2):
-    import numpy as np
-    return bool(np.linalg.det(np.asarray(mat2x2, float)) < 0)
-
-
-def etendue_relative(polys_px, h, w):
-    """Plus grand côté de la boîte englobante de la référence calée ÷ plus grand côté du scan.
-
-    Proche de 0 = calage dégénéré (la référence s'effondre) ; ~1 = elle remplit le scan.
-    """
-    import numpy as np
-    pts = np.vstack([p for p in polys_px if len(p)]) if polys_px else np.zeros((0, 2))
-    if len(pts) == 0:
-        return 0.0
-    cote = max(pts[:, 0].max() - pts[:, 0].min(), pts[:, 1].max() - pts[:, 1].min())
-    return float(cote / max(h, w))
-
-
-def verdict_calage_auto(diag, etendue_rel, min_etendue=0.25, min_inliers=15):
-    """Un calage automatique est-il digne de confiance ? → (ok, raison). Refuse si réflexion,
-    trop peu d'appariements, ambiguïté de symétrie verticale (flip ≥ normal) ou étendue effondrée.
-    """
-    if diag.get("reflexion"):
-        return False, "réflexion détectée (dessin peut-être retourné)"
-    n = diag.get("inliers", 0)
-    nf = diag.get("inliers_flip", 0)
-    if n < min_inliers:
-        return False, f"trop peu d'appariements fiables ({n})"
-    if nf >= n:
-        return False, f"calage ambigu : le scan retourné s'apparie autant ({nf} vs {n})"
-    if etendue_rel < min_etendue:
-        return False, f"calage invraisemblable (référence sur {etendue_rel*100:.0f}% du cadre)"
-    return True, ""
 
 
 # ── Couverture et résidu ──────────────────────────────────────────────────
@@ -211,11 +157,23 @@ def couverture(pts_px, masque_encre, scale_mm_px, tol_mm=1.0):
     return float((d <= tol_px).mean())
 
 
-def rms_mm(src, dst, sim, scale_mm_px):
+def residu_mm(pts_px, masque_encre, scale_mm_px):
+    """RMS (mm) de la distance des points de la référence calée à l'encre du scan la plus proche.
+    """
+    import cv2
     import numpy as np
-    proj = appliquer_similitude(sim, src)
-    res = np.linalg.norm(proj - np.asarray(dst, float), axis=1)
-    return float(np.sqrt((res ** 2).mean())) * scale_mm_px
+    pts = np.asarray(pts_px, float)
+    if len(pts) == 0:
+        return None
+    dt = cv2.distanceTransform(255 - masque_encre, cv2.DIST_L2, 3)
+    h, w = masque_encre.shape
+    xi = np.round(pts[:, 0]).astype(int)
+    yi = np.round(pts[:, 1]).astype(int)
+    dans = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h)
+    if not dans.any():
+        return None
+    d = dt[yi[dans], xi[dans]] * scale_mm_px
+    return float(np.sqrt((d ** 2).mean()))
 
 
 def scores_entites(entites):
@@ -229,17 +187,17 @@ def scores_entites(entites):
 
 # ── Calage ────────────────────────────────────────────────────────────────
 def charger_calage_json(chemin):
-    """calage.json {"paires_ref_scan": [[[rx,ry],[sx,sy]], ...]} → similitude ref_mm → scan_px."""
+    """calage.json {"paires_ref_scan": [[[rx,ry],[sx,sy]], ...]} → affine 2×3 ref_mm → scan_px."""
     if not chemin or not Path(chemin).exists():
         return None
     with open(chemin, encoding="utf-8") as f:
         data = json.load(f)
     paires = data.get("paires_ref_scan", [])
-    if len(paires) < 2:
+    if len(paires) < 3:
         return None
     src = [p[0] for p in paires]
     dst = [p[1] for p in paires]
-    return similitude_depuis_paires(src, dst)
+    return affine_depuis_paires(src, dst)
 
 
 def _raster_polylignes(polys_px, h, w, epaisseur=1):
@@ -256,64 +214,119 @@ def _raster_polylignes(polys_px, h, w, epaisseur=1):
     return m
 
 
-def _calage_auto(polys_ref_mm, scan_img, scale_mm_px):
-    """Cale la référence (polylignes mm) sur le scan par ORB + RANSAC (similitude, sans réflexion).
+def _raster_ref_reduit(polys_ref_mm, sr, angle_deg, xmin, ymax, sigma):
+    """Rastérise la référence (y inversé, origine (xmin, ymax)) à l'échelle réduite sr et l'angle.
 
-    Rend (M 2x3 ref_mm → scan_px, diag) ou (None, diag) si l'appariement échoue. Détecte une
-    réflexion en comparant l'appariement au scan et au scan retourné verticalement.
+    Rend (image floutée, off) où off décale pour rendre toutes les coordonnées positives.
     """
     import cv2
     import numpy as np
-    h, w = scan_img.shape
-    pts = np.vstack([p for p in polys_ref_mm if len(p)]) if polys_ref_mm else np.zeros((0, 2))
-    if len(pts) < 4:
+    a = np.radians(angle_deg)
+    R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    qs = []
+    for p in polys_ref_mm:
+        if len(p) >= 2:
+            uv = np.column_stack([p[:, 0] - xmin, ymax - p[:, 1]])
+            qs.append(sr * uv @ R.T)
+    allq = np.vstack(qs)
+    off = -allq.min(0)
+    w = int(allq[:, 0].max() + off[0]) + 2
+    h = int(allq[:, 1].max() + off[1]) + 2
+    img = np.zeros((h, w), np.uint8)
+    for q in qs:
+        cv2.polylines(img, [np.round(q + off).astype(np.int32)], False, 255, 1)
+    if sigma > 0:
+        img = cv2.GaussianBlur(img, (0, 0), sigma)
+    return img, off
+
+
+def _affiner_translation(M, polys_ref_mm, encre, rayon):
+    """Affine la translation de M (±rayon px) en minimisant la distance des traits de la ref à
+    l'encre du scan (corrige la quantification du pas de réduction)."""
+    import cv2
+    import numpy as np
+    dt = cv2.distanceTransform(255 - encre, cv2.DIST_L2, 3)
+    h, w = encre.shape
+    base = np.vstack([densifier(_appliquer_affine(M, p), 2.0) for p in polys_ref_mm])
+    meilleur, ddx, ddy = None, 0, 0
+    for dx in range(-rayon, rayon + 1):
+        for dy in range(-rayon, rayon + 1):
+            xi = np.round(base[:, 0] + dx).astype(int)
+            yi = np.round(base[:, 1] + dy).astype(int)
+            m = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h)
+            if not m.any():
+                continue
+            val = float(dt[yi[m], xi[m]].mean())
+            if meilleur is None or val < meilleur:
+                meilleur, ddx, ddy = val, dx, dy
+    out = M.copy()
+    out[0, 2] += ddx
+    out[1, 2] += ddy
+    return out
+
+
+def caler_par_correlation(polys_ref_mm, scan_img, reduction=8, sigma=2.0,
+                          s_min=3.0, s_max=9.0, cfg=None):
+    """Cale la référence sur le scan par corrélation de gabarits multi-échelle (TM_CCOEFF_NORMED).
+
+    Scan binarisé (encre < 128), réduit d'un facteur `reduction` (INTER_AREA) puis flouté ; la
+    référence est dessinée à l'échelle s/reduction (y inversé) et floutée de même. Balayage
+    grossier de s (px par unité) sur [s_min, s_max], puis affinage ±7 % et rotation [−2°, +2°].
+    TM_CCOEFF_NORMED et non CCORR : avec CCORR la plus petite échelle gagne toujours.
+    Rend (Mcal 2×3 ref_mm → scan_px, diag{source, corr, scale, angle, paires}) ou (None, diag).
+    """
+    import cv2
+    import numpy as np
+    polys = [p for p in polys_ref_mm if len(p) >= 2]
+    if not polys:
         return None, {"raison": "référence sans trait"}
-    # Rastériser la référence à une taille comparable au scan (ratio d'échelle ~ 1 pour ORB).
-    xmin, ymin = pts.min(0)
-    xmax, ymax = pts.max(0)
-    etendue = max(xmax - xmin, ymax - ymin) or 1.0
-    k = (0.9 * max(h, w)) / etendue
-    rw = max(1, int((xmax - xmin) * k) + 20)
-    rh = max(1, int((ymax - ymin) * k) + 20)
-    # T : ref_mm → ref_px (y vers le bas, comme une image).
-    polys_refpx = [np.column_stack([(p[:, 0] - xmin) * k + 10,
-                                    (ymax - p[:, 1]) * k + 10]) for p in polys_ref_mm if len(p)]
-    ref_img = _raster_polylignes(polys_refpx, rh, rw, epaisseur=2)
-    orb = cv2.ORB_create(5000)
-    k1, d1 = orb.detectAndCompute(ref_img, None)
-    k2, d2 = orb.detectAndCompute(255 - scan_img, None)      # encre = premier plan
-    if d1 is None or d2 is None or len(k1) < 8 or len(k2) < 8:
-        return None, {"raison": "trop peu de points caractéristiques"}
-    bf = cv2.BFMatcher(cv2.NORM_HAMMING)
-    paires = bf.knnMatch(d1, d2, k=2)
-    bons = [m for m, n in (p for p in paires if len(p) == 2) if m.distance < 0.75 * n.distance]
-    if len(bons) < 6:
-        return None, {"raison": f"{len(bons)} appariements seulement"}
-    src = np.array([k1[m.queryIdx].pt for m in bons])
-    dst = np.array([k2[m.trainIdx].pt for m in bons])
-    M, inliers = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC,
-                                             ransacReprojThreshold=5.0)
-    if M is None:
-        return None, {"raison": "RANSAC sans solution"}
-    n_in = int(inliers.sum()) if inliers is not None else 0
-    # Réflexion : le scan retourné verticalement s'apparie-t-il nettement mieux ?
-    k2f, d2f = orb.detectAndCompute(255 - cv2.flip(scan_img, 0), None)
-    n_flip = 0
-    if d2f is not None and len(k2f) >= 8:
-        pf = bf.knnMatch(d1, d2f, k=2)
-        bf2 = [m for m, nn in (p for p in pf if len(p) == 2) if m.distance < 0.75 * nn.distance]
-        if len(bf2) >= 6:
-            _, inf = cv2.estimateAffinePartial2D(
-                np.array([k1[m.queryIdx].pt for m in bf2]),
-                np.array([k2f[m.trainIdx].pt for m in bf2]),
-                method=cv2.RANSAC, ransacReprojThreshold=5.0)
-            n_flip = int(inf.sum()) if inf is not None else 0
-    reflexion = n_flip > n_in * 1.5
-    # Composition M (ref_px → scan_px) ∘ T (ref_mm → ref_px).
-    T = np.array([[k, 0, -xmin * k + 10], [0, -k, ymax * k + 10]])
-    Mcal = np.array([[M[0, 0], M[0, 1], M[0, 2]], [M[1, 0], M[1, 1], M[1, 2]]]) @ \
-        np.vstack([T, [0, 0, 1]])
-    return Mcal, {"inliers": n_in, "inliers_flip": n_flip, "reflexion": reflexion}
+    pts = np.vstack(polys)
+    xmin, ymax = float(pts[:, 0].min()), float(pts[:, 1].max())
+    ink = ((scan_img < 128).astype(np.uint8)) * 255
+    h, w = ink.shape
+    red = cv2.resize(ink, (max(1, w // reduction), max(1, h // reduction)),
+                     interpolation=cv2.INTER_AREA)
+    red = cv2.GaussianBlur(red, (0, 0), sigma)
+
+    def essayer(s, angle):
+        tmpl, off = _raster_ref_reduit(polys, s / reduction, angle, xmin, ymax, sigma)
+        if tmpl.shape[0] >= red.shape[0] or tmpl.shape[1] >= red.shape[1]:
+            return None
+        res = cv2.matchTemplate(red, tmpl, cv2.TM_CCOEFF_NORMED)
+        _, mx, _, loc = cv2.minMaxLoc(res)
+        return float(mx), off, loc
+
+    best = None                                  # (corr, s, angle, off, loc)
+    for s in np.linspace(s_min, s_max, 25):      # balayage grossier (rotation nulle)
+        r = essayer(s, 0.0)
+        if r and (best is None or r[0] > best[0]):
+            best = (r[0], s, 0.0, r[1], r[2])
+    if best is None:
+        return None, {"raison": "référence trop grande pour le scan réduit"}
+    s0 = best[1]
+    for s in np.linspace(s0 * 0.93, s0 * 1.07, 15):     # affinage ±7 % + rotation ±2°
+        for angle in (-2.0, -1.0, 0.0, 1.0, 2.0):
+            r = essayer(s, angle)
+            if r and r[0] > best[0]:
+                best = (r[0], s, angle, r[1], r[2])
+    corr, s, angle, off, loc = best
+    a = np.radians(angle)
+    R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+
+    def vers_scan(X, Y):
+        uv = np.array([X - xmin, ymax - Y])
+        return reduction * ((s / reduction) * (R @ uv) + off + np.array(loc))
+
+    xmax, ymin = float(pts[:, 0].max()), float(pts[:, 1].min())
+    src = [[xmin, ymax], [xmax, ymax], [xmin, ymin]]
+    dst = [list(vers_scan(X, Y)) for X, Y in src]
+    Mcal = affine_depuis_paires(src, dst)
+    Mcal = _affiner_translation(Mcal, polys, ink, reduction)   # ±reduction px, pleine résolution
+    dst = [list(v) for v in _appliquer_affine(Mcal, src)]
+    return Mcal, {"source": "correlation", "corr": float(corr), "scale": float(s),
+                  "angle": float(angle),
+                  "paires": [[[float(a2) for a2 in s2], [float(b2) for b2 in d2]]
+                             for s2, d2 in zip(src, dst)]}
 
 
 # ── Orchestration ─────────────────────────────────────────────────────────
@@ -387,25 +400,15 @@ def mesurer(dxf_produit, dxf_ref, scan, bande_index=0, dossier_mesures=None,
     ents_bande = [e for e in ents_ref if e["centre"] and ymin <= e["centre"][1] <= ymax]
     polys_ref = _polys_ref_mm(ents_bande)
 
-    # Calage : calage.json prioritaire, sinon automatique.
-    diag = {}
-    sim = charger_calage_json(calage_json)
-    if sim is not None:
-        Mcal = _matrice_2x3(sim)
-        diag = {"source": "calage.json", "reflexion": est_reflexion(Mcal[:, :2])}
+    # Calage : calage.json prioritaire, sinon corrélation de gabarits multi-échelle.
+    Mcal = charger_calage_json(calage_json)
+    if Mcal is not None:
+        diag = {"source": "calage.json"}
     else:
-        Mcal, diag = _calage_auto(polys_ref, scan_img, scale)
-        diag["source"] = "auto"
+        Mcal, diag = caler_par_correlation(polys_ref, scan_img, cfg=cfg)
         if Mcal is None:
-            return {"refuse": True, "raison": "calage auto échoué : " + diag.get("raison", ""),
+            return {"refuse": True, "raison": "calage échoué : " + diag.get("raison", ""),
                     "diag": diag}
-        polys_tmp = [_appliquer_affine(Mcal, p) for p in polys_ref]
-        ok, raison = verdict_calage_auto(diag, etendue_relative(polys_tmp, h_px, w_px))
-        if not ok:
-            preuve = str(Path(dossier_preuves or ".") / (Path(scan).stem + "_calage_refuse.png"))
-            _dessiner_preuve(scan_img, polys_tmp, [], preuve)
-            return {"refuse": True, "raison": "calage auto non fiable : " + raison,
-                    "diag": diag, "preuve_png": preuve}
 
     polys_ref_px = [_appliquer_affine(Mcal, p) for p in polys_ref]
     pas_px = max(1.0, (tol_mm / scale) / 2.0)
@@ -414,13 +417,12 @@ def mesurer(dxf_produit, dxf_ref, scan, bande_index=0, dossier_mesures=None,
 
     encre = ((scan_img < 128).astype(np.uint8)) * 255
     couv_calage = couverture(ref_pts, encre, scale, tol_mm)
-    if diag.get("reflexion") or couv_calage < 0.80:
+    if couv_calage < 0.80:               # seuil de refus (réflexion impossible avec cette méthode)
         preuve = str(Path(dossier_preuves or ".") / (Path(scan).stem + "_calage_refuse.png"))
         _dessiner_preuve(scan_img, polys_ref_px, [], preuve)
-        raison = "réflexion détectée" if diag.get("reflexion") else \
-            f"couverture du calage {couv_calage*100:.0f}% < 80%"
-        return {"refuse": True, "raison": raison, "couverture_calage": couv_calage,
-                "diag": diag, "preuve_png": preuve}
+        return {"refuse": True,
+                "raison": f"couverture du calage {couv_calage*100:.0f}% < 80%",
+                "couverture_calage": couv_calage, "diag": diag, "preuve_png": preuve}
 
     # Scores.
     ents_prod = charger_entites(dxf_produit)
@@ -455,7 +457,7 @@ def mesurer(dxf_produit, dxf_ref, scan, bande_index=0, dossier_mesures=None,
 
     res = {
         "refuse": False, "raison": "", "bande": bidx, "diag": diag,
-        "couverture_calage": couv_calage, "rms_calage_mm": None,
+        "couverture_calage": couv_calage, "rms_calage_mm": residu_mm(ref_pts, encre, scale),
         "couverture_traits": couv_traits, "parasites_pct": parasites,
         "textes_pct": textes_pct, "pm_pct": pm_pct,
         "textes_ref": len(textes_ref), "pm_ref": len(pm_ref),
