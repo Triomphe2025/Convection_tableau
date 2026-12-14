@@ -183,6 +183,27 @@ class TestScoresEntites:
         assert sc["calques"]["GEOMETRIE"] == 2
 
 
+class TestComparerZones:
+    """La référence ne sert qu'à mesurer : écart zone détectée (plan seul) ↔ zone de référence."""
+
+    def test_zones_identiques_recouvrement_plein(self):
+        d = mp.comparer_zones((0, 0, 100, 50), (0, 0, 100, 50))
+        assert d["iou"] == 1.0
+        assert d["ecart_gauche"] == 0 and d["ecart_droite"] == 0
+
+    def test_ecarts_signes_par_cote(self):
+        # détectée plus étroite à droite, plus basse : écarts signés attendus
+        d = mp.comparer_zones((10, 0, 90, 60), (0, 0, 120, 50))
+        assert d["ecart_gauche"] == 10        # bord gauche 10 mm plus à droite
+        assert d["ecart_droite"] == -30       # bord droit 30 mm plus à gauche (moins de vide)
+        assert d["ecart_haut"] == 10
+        assert 0.0 < d["iou"] < 1.0
+
+    def test_zones_disjointes_recouvrement_nul(self):
+        d = mp.comparer_zones((0, 0, 10, 10), (100, 100, 110, 110))
+        assert d["iou"] == 0.0
+
+
 # ── Intégration mesurer() via repli calage.json (déterministe, sans ORB) ────
 class _ScanFab:
     """Scan fabriqué : trait en L + calage.json identité ref_mm → scan_px."""

@@ -176,6 +176,21 @@ def residu_mm(pts_px, masque_encre, scale_mm_px):
     return float(np.sqrt((d ** 2).mean()))
 
 
+def comparer_zones(zone_detectee, zone_reference):
+    """Écart (mm) entre la zone utile trouvée sur le plan SEUL et la zone d'une présentation de
+    référence (déjà en mm du plan), plus le recouvrement (IoU). La référence ne sert qu'à mesurer :
+    elle ne produit jamais le dossier. Écart signé = bord détecté − bord de référence."""
+    ax0, ay0, ax1, ay1 = zone_detectee
+    bx0, by0, bx1, by1 = zone_reference
+    inter = max(0.0, min(ax1, bx1) - max(ax0, bx0)) * max(0.0, min(ay1, by1) - max(ay0, by0))
+    aire_a = max(0.0, ax1 - ax0) * max(0.0, ay1 - ay0)
+    aire_b = max(0.0, bx1 - bx0) * max(0.0, by1 - by0)
+    union = aire_a + aire_b - inter
+    return {"ecart_gauche": ax0 - bx0, "ecart_bas": ay0 - by0,
+            "ecart_droite": ax1 - bx1, "ecart_haut": ay1 - by1,
+            "iou": (inter / union) if union > 0 else 0.0}
+
+
 def scores_entites(entites):
     from collections import Counter
     types, calques = Counter(), Counter()

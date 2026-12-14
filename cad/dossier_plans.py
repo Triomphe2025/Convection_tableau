@@ -2,10 +2,110 @@
 
 Importe les blocs et calques d'un gabarit DXF (choisi par l'utilisateur, hors dépôt), pose la
 géométrie des plans produits côte à côte dans le modelspace, et crée une présentation A3 par plan
-(cadre + fenêtre cadrée à l'échelle lue sur le gabarit + cartouche folio rempli). Module isolé
-dans cad/ : il n'importe que config et ezdxf, aucun autre module du projet.
+(cadre + fenêtre cadrée sur la ZONE UTILE du plan + cartouche folio rempli). La zone utile est
+trouvée sur le plan lui-même (jamais sur une référence) : le contour de feuille, le cartouche du
+coin bas-droite et la règle du bas partent sur un calque à part, gelé dans la fenêtre ; le reste
+(dessin et légende) est la zone utile. Module isolé dans cad/ : config, ezdxf, numpy seulement.
 """
 from config import Config
+
+
+def _points_entite(e):
+    """Points (x, y) d'une entité trait (numpy Nx2), ou None pour un texte / bloc."""
+    import math
+    import numpy as np
+    t = e.dxftype()
+    try:
+        if t == "LINE":
+            return np.array([[e.dxf.start.x, e.dxf.start.y], [e.dxf.end.x, e.dxf.end.y]], float)
+        if t == "LWPOLYLINE":
+            return np.array([[p[0], p[1]] for p in e.get_points()], float)
+        if t == "POLYLINE":
+            return np.array([[v.dxf.location.x, v.dxf.location.y] for v in e.vertices], float)
+        if t in ("SPLINE", "ARC"):
+            return np.array([[p.x, p.y] for p in e.flattening(1.0)], float)
+        if t == "CIRCLE":
+            cx, cy, r = e.dxf.center.x, e.dxf.center.y, e.dxf.radius
+            a = np.linspace(0, 2 * math.pi, 48)
+            return np.column_stack([cx + r * np.cos(a), cy + r * np.sin(a)])
+    except Exception:
+        return None
+    return None
+
+
+def _densifier(points, pas):
+    """Rééchantillonne une polyligne à un pas régulier (percentile de zone représentatif)."""
+    import math
+    import numpy as np
+    pts = np.asarray(points, float)
+    if len(pts) < 2:
+        return pts.reshape(-1, 2)
+    out = [pts[0]]
+    for a, b in zip(pts[:-1], pts[1:]):
+        d = float(np.linalg.norm(b - a))
+        n = max(1, int(math.ceil(d / pas)))
+        for k in range(1, n + 1):
+            out.append(a + (b - a) * (k / n))
+    return np.array(out)
+
+
+def detecter_zone_utile(entites, cfg=None):
+    """Classe les traits d'un plan et rend (zone_utile, entités au rebut) — depuis le plan seul.
+
+    Au rebut (à geler dans la fenêtre) : le contour de feuille (couvre presque les deux
+    dimensions), les traits collés à un bord, le cartouche du coin bas-droite, la règle fine du
+    bas. La zone utile (dessin + légende) est la boîte du reste, rognée d'un percentile pour
+    ignorer un trait isolé survivant. Rend ((minx, miny, maxx, maxy), [entités au rebut]).
+    """
+    import numpy as np
+    cfg = cfg or Config
+    polys = [(e, _densifier(p, cfg.PLANS_ZONE_PAS)) for e in entites
+             for p in (_points_entite(e),) if p is not None and len(p) >= 2]
+    if not polys:
+        return (0.0, 0.0, 0.0, 0.0), []
+    allp = np.vstack([p for _, p in polys])
+    gx0, gy0 = float(allp[:, 0].min()), float(allp[:, 1].min())
+    gx1, gy1 = float(allp[:, 0].max()), float(allp[:, 1].max())
+    W, H = gx1 - gx0, gy1 - gy0
+    if W <= 0 or H <= 0:
+        return (gx0, gy0, gx1, gy1), []
+
+    roles = {}
+    for i, (e, p) in enumerate(polys):
+        xs, ys = p[:, 0], p[:, 1]
+        dx, dy = xs.max() - xs.min(), ys.max() - ys.min()
+        if dx > cfg.PLANS_ZONE_CONTOUR_PLEIN * W and dy > cfg.PLANS_ZONE_CONTOUR_PLEIN * H:
+            roles[i] = "cadre"               # contour de feuille (rectangle du cadre)
+            continue
+        m = cfg.PLANS_ZONE_MARGE_BORD
+        parts = [(xs < gx0 + m * W).mean(), (xs > gx1 - m * W).mean(),
+                 (ys < gy0 + m * H).mean(), (ys > gy1 - m * H).mean()]
+        roles[i] = "cadre" if max(parts) >= cfg.PLANS_ZONE_PART_BORD else "utile"
+    for i, (e, p) in enumerate(polys):               # règle du bas : bande basse et fine
+        if roles[i] != "utile":
+            continue
+        ys = p[:, 1]
+        if ys.max() < gy0 + cfg.PLANS_REGLE_BANDE * H \
+                and (ys.max() - ys.min()) < cfg.PLANS_REGLE_FINESSE * H:
+            roles[i] = "regle"
+    for i, (e, p) in enumerate(polys):               # cartouche : coin bas-droite
+        if roles[i] != "utile":
+            continue
+        xs, ys = p[:, 0], p[:, 1]
+        if xs.min() > gx0 + cfg.PLANS_CARTOUCHE_COIN_X * W \
+                and ys.max() < gy0 + cfg.PLANS_CARTOUCHE_COIN_Y * H:
+            roles[i] = "cartouche"
+
+    utile = [p for i, (e, p) in enumerate(polys) if roles[i] == "utile"]
+    if utile:
+        pts = np.vstack(utile)
+        t = cfg.PLANS_ZONE_TRIM
+        zone = (float(np.quantile(pts[:, 0], t)), float(np.quantile(pts[:, 1], t)),
+                float(np.quantile(pts[:, 0], 1 - t)), float(np.quantile(pts[:, 1], 1 - t)))
+    else:
+        zone = (gx0, gy0, gx1, gy1)
+    rebut = [e for i, (e, p) in enumerate(polys) if roles[i] != "utile"]
+    return zone, rebut
 
 
 def _layout(doc, nom):
@@ -63,14 +163,6 @@ def _gabarit_folio(gabarit_doc, presentations, defaut):
     return echelle, vp_center, vp_size, cart_insert
 
 
-def _bbox(entites):
-    import ezdxf.bbox
-    bb = ezdxf.bbox.extents(entites)
-    if not bb.has_data:
-        return (0.0, 0.0, 0.0, 0.0)
-    return (bb.extmin.x, bb.extmin.y, bb.extmax.x, bb.extmax.y)
-
-
 def _echelle_remplissage(zone_w, zone_h, win_w, win_h, echelles=None):
     """Plus grande échelle standard (paper/model) telle que la zone tient dans la fenêtre."""
     echelles = sorted(echelles or Config.PLANS_ECHELLES_STANDARD, reverse=True)
@@ -82,29 +174,13 @@ def _echelle_remplissage(zone_w, zone_h, win_w, win_h, echelles=None):
     return echelles[-1]
 
 
-def _hors_zone(centre, zone):
-    """Vrai si le centre (x, y) est en dehors de la zone utile (minx, miny, maxx, maxy)."""
-    x, y = centre
-    minx, miny, maxx, maxy = zone
-    return x < minx or x > maxx or y < miny or y > maxy
-
-
-def _repartir_calque_scan(blk, zone, calque_scan):
-    """Met sur `calque_scan` les entités du bloc dont le centre est hors de la zone utile
-    (ancien cadre, ancien cartouche, règle du bas) — gelées ensuite dans la fenêtre."""
-    import ezdxf.bbox
-    for e in list(blk):
-        bb = ezdxf.bbox.extents([e])
-        if bb.has_data and _hors_zone((bb.center.x, bb.center.y), zone):
-            e.dxf.layer = calque_scan
-
-
 def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zones=None,
                       cfg=None):
     """Assemble un dossier : importe les blocs du gabarit, pose les plans côte à côte, crée une
     présentation A3 par plan (cadre + fenêtre cadrée sur la zone utile à l'échelle de remplissage
-    + cartouche folio rempli). `zones[i]` = zone utile du plan i (minx,miny,maxx,maxy), sinon la
-    boîte englobante. Rend le chemin écrit."""
+    + cartouche folio rempli). La zone utile et le rebut (contour, cartouche, règle → calque gelé)
+    sont trouvés sur chaque plan par `detecter_zone_utile` ; `zones[i]` force la fenêtre d'un plan
+    (le banc de mesure), sans changer le tri des calques. Rend le chemin écrit."""
     import ezdxf
     from ezdxf.addons import Importer
     cfg = cfg or Config
@@ -124,23 +200,25 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
     folios = champs.get("folios") or [{} for _ in plans]
     tags = cfg.PLANS_CARTOUCHE_FOLIO_TAGS
 
-    plans_info = []
+    blocs = []
     largeur_max = 0.0
     for i, pth in enumerate(plans):
         pdoc = ezdxf.readfile(str(pth))
-        zone = zones[i] if zones and i < len(zones) else _bbox(pdoc.modelspace())
-        plans_info.append((pdoc, zone))
-        largeur_max = max(largeur_max, zone[2] - zone[0])
-
-    for i, (pdoc, zone) in enumerate(plans_info):
-        minx, miny, maxx, maxy = zone
-        dx = i * (largeur_max + cfg.PLANS_ECART_PLANS)
         nom_bloc = f"PLAN_{i:03d}"
         blk = cible.blocks.new(nom_bloc)
         imp2 = Importer(pdoc, cible)
         imp2.import_entities(pdoc.modelspace(), blk)
         imp2.finalize()
-        _repartir_calque_scan(blk, zone, cfg.PLANS_CALQUE_SCAN)
+        zone_auto, rebut = detecter_zone_utile(blk, cfg)
+        for e in rebut:                        # contour, cartouche, règle → calque gelé
+            e.dxf.layer = cfg.PLANS_CALQUE_SCAN
+        zone = zones[i] if zones and i < len(zones) else zone_auto
+        blocs.append((nom_bloc, zone))
+        largeur_max = max(largeur_max, zone[2] - zone[0])
+
+    for i, (nom_bloc, zone) in enumerate(blocs):
+        minx, miny, maxx, maxy = zone
+        dx = i * (largeur_max + cfg.PLANS_ECART_PLANS)
         msp.add_blockref(nom_bloc, (dx, 0))
 
         ech = echelle or _echelle_remplissage(maxx - minx, maxy - miny, vp_size[0], vp_size[1])

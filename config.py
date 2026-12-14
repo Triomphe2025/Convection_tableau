@@ -1066,6 +1066,18 @@ class Config:
     PLANS_ECHELLES_STANDARD = (2.0, 1.5, 1.25, 1.0, 0.75, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2,
                                0.15, 0.1, 0.05, 0.04, 0.025, 0.02, 0.01)
     PLANS_CARTOUCHE_FOLIO_VIDES = ("REF_FOURNISSEUR",)   # attributs mis à vide (pas le « # »)
+    # Zone utile trouvée sur le PLAN SEUL (jamais sur la référence : elle ne sert qu'à mesurer).
+    # Cadre = contour de feuille (couvre presque les deux dimensions) ou entité collée à un bord ;
+    # cartouche = bloc du coin bas-droite ; règle = fine bande du bas. Le reste = zone utile.
+    PLANS_ZONE_PAS: float = 2.0                   # pas d'échantillonnage des traits (unité modèle)
+    PLANS_ZONE_MARGE_BORD: float = 0.05           # épaisseur des bandes de bord (part de feuille)
+    PLANS_ZONE_PART_BORD: float = 0.6             # part des points sur un bord = cadre
+    PLANS_ZONE_CONTOUR_PLEIN: float = 0.85        # entité couvrant > ça des 2 dimensions = contour
+    PLANS_CARTOUCHE_COIN_X: float = 0.60          # cartouche : début x au-delà (part de largeur)
+    PLANS_CARTOUCHE_COIN_Y: float = 0.45          # cartouche : fin y en deçà (part de hauteur)
+    PLANS_REGLE_BANDE: float = 0.09               # règle du bas : bande basse (part de hauteur)
+    PLANS_REGLE_FINESSE: float = 0.03             # règle du bas : entité fine (part de hauteur)
+    PLANS_ZONE_TRIM: float = 0.004               # percentile rogné de chaque côté (traits isolés)
 
     # ========================================
     # 🔧 MÉTHODES UTILITAIRES

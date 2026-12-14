@@ -47,16 +47,56 @@ def _plan_fab(tmp_path, nom, x0):
 
 
 def _plan_cartouche(tmp_path):
-    """Plan fabriqué : tunnel dans la zone (0,50)-(300,150) + cartouche hors zone (bas droite)."""
+    """Plan fabriqué : contour de feuille + tunnel central + cartouche hors zone (bas droite)."""
     doc = ezdxf.new("R2010")
     m = doc.modelspace()
-    m.add_line((10, 60), (290, 60))
-    m.add_line((10, 140), (290, 140))
-    m.add_circle((150, 100), 15)
-    m.add_lwpolyline([(320, 0), (400, 0), (400, 40), (320, 40)], close=True)   # cartouche
+    m.add_lwpolyline([(0, 0), (400, 0), (400, 200), (0, 200)], close=True)   # contour de feuille
+    m.add_line((40, 90), (290, 90))
+    m.add_line((40, 150), (290, 150))
+    m.add_circle((150, 120), 15)
+    m.add_lwpolyline([(320, 20), (395, 20), (395, 70), (320, 70)], close=True)   # cartouche
     chemin = tmp_path / "planc.dxf"
     doc.saveas(str(chemin))
     return str(chemin)
+
+
+def _plan_complet(tmp_path, nom="plan_complet.dxf"):
+    """Plan fabriqué (feuille 420×297) : contour de feuille, dessin central, cartouche bas-droite,
+    légende bas-gauche (à GARDER), règle fine du bas. Détection de zone sans référence."""
+    doc = ezdxf.new("R2010")
+    m = doc.modelspace()
+    # contour de feuille (ancien cadre du scan) — couvre presque les deux dimensions
+    m.add_lwpolyline([(0, 0), (420, 0), (420, 297), (0, 297)], close=True)
+    # dessin central (le tunnel)
+    for y in (150, 180, 210):
+        m.add_line((40, y), (380, y))
+    m.add_line((40, 150), (40, 210))
+    m.add_line((380, 150), (380, 210))
+    # cartouche bas-droite (à exclure) — grille de cases
+    for y in (40, 70, 110):
+        m.add_line((340, y), (405, y))
+    for x in (340, 405):
+        m.add_line((x, 40), (x, 110))
+    # légende bas-gauche (à GARDER dans la zone utile)
+    for y in (40, 70, 110):
+        m.add_line((30, y), (110, y))
+    for x in (30, 110):
+        m.add_line((x, 40), (x, 110))
+    # règle graduée du bas (fine, à exclure)
+    m.add_line((40, 20), (380, 20))
+    chemin = tmp_path / nom
+    doc.saveas(str(chemin))
+    return str(chemin)
+
+
+def _entites(chemin):
+    return list(ezdxf.readfile(chemin).modelspace())
+
+
+def _bornes(e):
+    """(minx, miny, maxx, maxy) d'une entité trait, via le lecteur de points du module."""
+    p = dp._points_entite(e)
+    return (p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max())
 
 
 def _assembler(tmp_path, zones=None):
@@ -111,7 +151,7 @@ class TestAssembler:
                 and e.dxf.name.startswith("PLAN_")]
         assert len(refs) == 2
         xs = sorted(e.dxf.insert.x for e in refs)
-        assert xs[1] - xs[0] > 300        # décalés (pas superposés)
+        assert xs[1] - xs[0] >= dp.Config.PLANS_ECART_PLANS     # décalés (pas superposés)
 
     def test_audit_propre_et_relecture(self, tmp_path):
         doc = _assembler(tmp_path)
@@ -161,6 +201,59 @@ class TestFolioCadrage:
         scale = e_echelle(vp)
         fill = max(300 * scale / vp.dxf.width, 100 * scale / vp.dxf.height)
         assert fill >= 0.8
+
+
+class TestDetecterZone:
+    """Zone utile trouvée sur le plan seul (jamais la référence)."""
+
+    def test_cadre_et_cartouche_sur_scan(self, tmp_path):
+        plan = _plan_complet(tmp_path)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        types_scan = {e.dxftype() for e in scan}
+        # le contour de feuille (LWPOLYLINE) et des cases du cartouche (LINE) partent au rebut
+        assert "LWPOLYLINE" in types_scan
+        # au moins une entité du coin bas-droite (cartouche) classée au rebut
+        assert any(e.dxftype() == "LINE" and _bornes(e)[0] > 300 for e in scan)
+
+    def test_legende_reste_dans_zone(self, tmp_path):
+        plan = _plan_complet(tmp_path)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        minx, miny, maxx, maxy = zone
+        # la légende bas-gauche (x30..110, y40..110) est dans la zone utile et PAS au rebut
+        assert minx <= 30 + 1 and miny <= 40 + 1
+        legende_au_rebut = any(_bornes(e)[2] <= 120 and _bornes(e)[3] <= 115
+                               and _bornes(e)[0] >= 25
+                               for e in scan if e.dxftype() == "LINE")
+        assert not legende_au_rebut
+
+    def test_zone_exclut_le_contour_de_feuille(self, tmp_path):
+        plan = _plan_complet(tmp_path)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        minx, miny, maxx, maxy = zone
+        # zone utile plus petite que la feuille 420×297 (cadre + règle + cartouche exclus)
+        assert maxx - minx < 0.92 * 420
+        assert maxy - miny < 0.80 * 297        # le haut de la feuille (y>210) est vide
+
+    def test_regle_du_bas_exclue(self, tmp_path):
+        plan = _plan_complet(tmp_path)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        # la règle (y=20) ne tire pas la zone sous la légende (y=40)
+        assert zone[1] >= 35
+
+    def test_assembler_auto_detecte_sans_zones(self, tmp_path):
+        # sans zones=, l'assemblage détecte la zone depuis le plan et gèle cadre + cartouche
+        gab = _gabarit_fab(tmp_path)
+        plan = _plan_complet(tmp_path)
+        champs = {"titre": "T", "ref_principal": "R", "folios": [{"indice": "A"}]}
+        sortie = tmp_path / "auto.dxf"
+        dp.assembler_dossier([plan], gab, champs, str(sortie))
+        doc = ezdxf.readfile(str(sortie))
+        blk = doc.blocks.get("PLAN_000")
+        contour = [e for e in blk if e.dxftype() == "LWPOLYLINE"]
+        assert contour and all(e.dxf.layer == "SCAN_CARTOUCHE" for e in contour)
+        vp = next(e for e in doc.layouts.get("002") if e.dxftype() == "VIEWPORT"
+                  and e.dxf.view_height)
+        assert "SCAN_CARTOUCHE" in vp.frozen_layers
 
 
 def e_echelle(vp):
