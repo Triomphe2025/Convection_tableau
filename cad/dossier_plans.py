@@ -130,19 +130,27 @@ def detecter_zone_utile(entites, cfg=None):
     zone = _bornes_pct(utile) if utile else (gx0, gy0, gx1, gy1)
 
     # 2e passage : trait fin près d'un bord et ENTIÈREMENT au-delà de la zone utile (pointillé de
-    # cadre resté juste hors du dessin). Sûr : la zone contient déjà tout le contenu dense.
+    # cadre resté juste hors du dessin). 3e passage : bordure du cadre AU BORD même de la zone qui
+    # DÉBORDE au-delà (monte dans le haut) — la légende, en retrait du bord, n'y touche pas.
     b, dr = cfg.PLANS_CADRE_BORDURE, cfg.PLANS_CADRE_TRAIT_DROIT
+    tz, deb = cfg.PLANS_CADRE_BORD_ZONE, cfg.PLANS_CADRE_DEBORD
+    zx0, zy0, zx1, zy1 = zone
     for i, (e, p) in enumerate(polys):
         if roles[i] != "utile":
             continue
         xs, ys = p[:, 0], p[:, 1]
         dx, dy = xs.max() - xs.min(), ys.max() - ys.min()
         cx, cy = float(xs.mean()), float(ys.mean())
-        hors_v = dx < dr * W and ((xs.min() > zone[2] and cx > gx1 - b * W)
-                                  or (xs.max() < zone[0] and cx < gx0 + b * W))
-        hors_h = dy < dr * H and ((ys.min() > zone[3] and cy > gy1 - b * H)
-                                  or (ys.max() < zone[1] and cy < gy0 + b * H))
-        if hors_v or hors_h:
+        fin_v, fin_h = dx < dr * W, dy < dr * H
+        hors_v = fin_v and ((xs.min() > zx1 and cx > gx1 - b * W)
+                            or (xs.max() < zx0 and cx < gx0 + b * W))
+        hors_h = fin_h and ((ys.min() > zy1 and cy > gy1 - b * H)
+                            or (ys.max() < zy0 and cy < gy0 + b * H))
+        bord_v = fin_v and (abs(cx - zx0) < tz * W or abs(cx - zx1) < tz * W) \
+            and (ys.max() > zy1 + deb * H or ys.min() < zy0 - deb * H)
+        bord_h = fin_h and (abs(cy - zy0) < tz * H or abs(cy - zy1) < tz * H) \
+            and (xs.max() > zx1 + deb * W or xs.min() < zx0 - deb * W)
+        if hors_v or hors_h or bord_v or bord_h:
             roles[i] = "cadre"
 
     rebut = [e for i, (e, p) in enumerate(polys) if roles[i] != "utile"]

@@ -1083,6 +1083,10 @@ class Config:
     PLANS_CADRE_TRAIT_LONG: float = 0.3           # longueur mini (part de la dimension)
     PLANS_CADRE_TRAIT_DROIT: float = 0.03        # épaisseur maxi (part perpendiculaire) = droit
     PLANS_CADRE_BORDURE: float = 0.15            # près d'un bord (le dessin central reste)
+    # Bordure du cadre au bord MÊME de la zone qui déborde au-delà (monte dans le haut) : trait fin
+    # dont le centre est au bord de la zone et qui dépasse la zone en perpendiculaire → rebut.
+    PLANS_CADRE_BORD_ZONE: float = 0.02          # « au bord de la zone » (part de la dimension)
+    PLANS_CADRE_DEBORD: float = 0.02             # dépassement mini au-delà de la zone
 
     # ========================================
     # 🔧 MÉTHODES UTILITAIRES

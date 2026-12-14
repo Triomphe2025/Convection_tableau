@@ -130,6 +130,27 @@ def _plan_pointille(tmp_path):
     return str(chemin)
 
 
+def _plan_cadre_bords(tmp_path):
+    """Plan fabriqué : cadre de feuille + dessin central dense + bordure de cadre PLEINE côté droit
+    (toute la hauteur, déborde) + BOUT résiduel en haut à gauche. Les deux au bord de la ZONE mais
+    loin du bord de la feuille → relèvent du 3e passage ; tous deux au rebut."""
+    doc = ezdxf.new("R2010")
+    m = doc.modelspace()
+    m.add_line((100, 90), (100, 250))       # cadre de feuille (bandes de bord)
+    m.add_line((400, 90), (400, 250))
+    m.add_line((100, 90), (400, 90))
+    m.add_line((100, 250), (400, 250))
+    for y in range(130, 211, 2):            # grille dense centrale → zone ≈ x[130,290] y[130,210]
+        m.add_line((130, y), (290, y))
+    for x in range(130, 291, 2):
+        m.add_line((x, 130), (x, 210))
+    m.add_line((291, 115), (291, 225))      # bordure pleine au bord droit de la zone, déborde
+    m.add_line((130, 216), (130, 240))      # bout résiduel en haut à gauche, au bord de la zone
+    chemin = tmp_path / "cadre_bords.dxf"
+    doc.saveas(str(chemin))
+    return str(chemin)
+
+
 def _entites(chemin):
     return list(ezdxf.readfile(chemin).modelspace())
 
@@ -298,6 +319,17 @@ class TestDetecterZone:
         assert zone[2] <= 310
         tirets = [e for e in scan if e.dxftype() == "LINE" and _bornes(e)[0] > 360]
         assert len(tirets) >= 5
+
+    def test_bordure_pleine_et_bout_en_haut_au_rebut(self, tmp_path):
+        plan = _plan_cadre_bords(tmp_path)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        xr = {round(_bornes(e)[0]) for e in scan if e.dxftype() == "LINE"}
+        assert 291 in xr                         # bordure pleine au bord droit de la zone
+        bout = [e for e in scan if e.dxftype() == "LINE" and _bornes(e)[0] == 130
+                and _bornes(e)[1] > 213 and _bornes(e)[2] - _bornes(e)[0] < 5]
+        assert bout                              # bout résiduel en haut à gauche au rebut
+        # le dessin central reste la zone
+        assert zone[2] <= 295 and zone[3] <= 213
 
     def test_assembler_auto_detecte_sans_zones(self, tmp_path):
         # sans zones=, l'assemblage détecte la zone depuis le plan et gèle cadre + cartouche
