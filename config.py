@@ -1059,6 +1059,13 @@ class Config:
     PLANS_FOLIO_DEPART: int = 2                    # 1er folio de plan (après PGDG et 001)
     PLANS_FOLIO_FORMAT: str = "{:03d}"            # numéro de folio (002, 003…)
     PLANS_ECART_PLANS: float = 200.0              # écart (unités modèle) entre deux plans posés
+    # Cadrage du folio : la fenêtre cadre la ZONE UTILE du dessin (sans l'ancien cadre du scan ni
+    # son cartouche) à l'échelle standard qui remplit l'A3 au mieux. L'ancien cadre/cartouche du
+    # scan (hors zone) va sur un calque à part, gelé dans la fenêtre pour ne jamais se superposer.
+    PLANS_CALQUE_SCAN: str = "SCAN_CARTOUCHE"
+    PLANS_ECHELLES_STANDARD = (2.0, 1.5, 1.25, 1.0, 0.75, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2,
+                               0.15, 0.1, 0.05, 0.04, 0.025, 0.02, 0.01)
+    PLANS_CARTOUCHE_FOLIO_VIDES = ("REF_FOURNISSEUR",)   # attributs mis à vide (pas le « # »)
 
     # ========================================
     # 🔧 MÉTHODES UTILITAIRES
