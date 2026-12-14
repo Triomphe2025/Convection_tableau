@@ -266,7 +266,7 @@ def _affiner_translation(M, polys_ref_mm, encre, rayon):
 
 
 def caler_par_correlation(polys_ref_mm, scan_img, reduction=8, sigma=2.0,
-                          s_min=3.0, s_max=9.0, cfg=None):
+                          s_min=3.0, s_max=9.0, marge=0.5, cfg=None):
     """Cale la référence sur le scan par corrélation de gabarits multi-échelle (TM_CCOEFF_NORMED).
 
     Scan binarisé (encre < 128), réduit d'un facteur `reduction` (INTER_AREA) puis flouté ; la
@@ -287,6 +287,11 @@ def caler_par_correlation(polys_ref_mm, scan_img, reduction=8, sigma=2.0,
     red = cv2.resize(ink, (max(1, w // reduction), max(1, h // reduction)),
                      interpolation=cv2.INTER_AREA)
     red = cv2.GaussianBlur(red, (0, 0), sigma)
+    # Marge blanche à droite et en bas : une référence plus grande que son scan (dessin plus long
+    # que la feuille) peut tenir comme gabarit ; l'origine (0,0) ne bouge pas (loc reste valide).
+    if marge > 0:
+        red = cv2.copyMakeBorder(red, 0, int(red.shape[0] * marge), 0,
+                                 int(red.shape[1] * marge), cv2.BORDER_CONSTANT, value=0)
 
     def essayer(s, angle):
         tmpl, off = _raster_ref_reduit(polys, s / reduction, angle, xmin, ymax, sigma)

@@ -151,6 +151,25 @@ class TestCalerCorrelation:
         obtenu = mp._appliquer_affine(Mcal, [[50.0, 40.0]])[0]
         assert np.linalg.norm(obtenu - cible) < 12.0
 
+    def test_reference_plus_large_que_le_scan(self):
+        # Référence large (X 10..200) débordant d'un scan étroit (800 px) : au bon s, le gabarit
+        # dépasse l'image → sans padding, matchTemplate ne peut pas l'essayer.
+        import cv2
+        S, Tx, Ty = 7.0, 60, 550
+        segs = [((10, 10), (130, 10)), ((10, 10), (10, 70)),
+                ((10, 40), (110, 40)), ((130, 10), (112, 60))]
+        polys = [np.array([[a[0], a[1]], [b[0], b[1]]], float) for a, b in segs]
+        scan = np.full((600, 800), 255, np.uint8)        # étroit : la droite de la réf sort
+        for a, b in segs:
+            cv2.line(scan, (int(S * a[0] + Tx), int(-S * a[1] + Ty)),
+                     (int(S * b[0] + Tx), int(-S * b[1] + Ty)), 0, 3)
+        Mcal, diag = mp.caler_par_correlation(polys, scan)
+        assert Mcal is not None
+        assert abs(diag["scale"] - S) / S < 0.15
+        cible = np.array([S * 30 + Tx, -S * 40 + Ty])     # point du côté gauche, visible
+        obtenu = mp._appliquer_affine(Mcal, [[30.0, 40.0]])[0]
+        assert np.linalg.norm(obtenu - cible) < 14.0
+
 
 class TestScoresEntites:
 
