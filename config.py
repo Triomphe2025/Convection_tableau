@@ -1087,10 +1087,13 @@ class Config:
     PLANS_HISTORIQUE_Y0: float = -9.0             # 1re ligne (la plus récente en haut)
     PLANS_HISTORIQUE_PAS: float = -4.0            # vers le bas
     PLANS_HISTORIQUE_HAUTEUR: float = 1.8         # hauteur du texte
-    # Liste des folios : une ligne Liste_Folio par folio (empilées), cadrée par le folio 001.
+    # Liste des folios : la table (grille + en-têtes, calque ci-dessous) est RECOPIÉE du gabarit
+    # dans l'espace papier du folio 001 (pas de fenêtre sur le modelspace), puis une ligne de bloc
+    # Liste_Folio par folio aux positions lues sur le gabarit (pas et échelle du gabarit).
     PLANS_LISTE_FOLIO_TAGS = {"num": "NUMFOLIO", "designation": "DESIGNATION", "indice": "INDICE"}
-    PLANS_LISTE_FOLIO_ORIGINE = (100.0, 240.0)    # model, 1re ligne
-    PLANS_LISTE_FOLIO_PAS: float = -6.0           # espacement vertical (vers le bas)
+    PLANS_SOMMAIRE_TABLEAU_CALQUE: str = "BYES_TABLEAU"   # calque de la grille + en-têtes
+    PLANS_SOMMAIRE_TABLEAU_COIN = (30.0, 275.0)   # coin haut-gauche de la table en papier (A3)
+    PLANS_CALQUE_PLANS: str = "PLANS"             # les plans posés → gelés dans le folio 001
     PLANS_FOLIO_SOMMAIRE: int = 1                 # numéro du folio « liste des folios »
     PLANS_DESIGNATION_GARDE: str = "PAGE DE GARDE"
     PLANS_DESIGNATION_SOMMAIRE: str = "LISTE DES FOLIOS"

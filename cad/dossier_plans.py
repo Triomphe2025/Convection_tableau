@@ -249,28 +249,88 @@ def _creer_pgdg(cible, gab, champs, nb_folios, cfg):
                                                "char_height": cfg.PLANS_HISTORIQUE_HAUTEUR})
 
 
-def _creer_sommaire(cible, champs, plans, vp_center, vp_size, cart_insert, cfg):
-    """Crée le folio 001 « Liste des folios » : une ligne Liste_Folio par folio (PGDG, sommaire,
-    plans), empilées en model space, cadrées par une fenêtre ; cadre + cartouche folio."""
-    msp = cible.modelspace()
+def _lire_table_sommaire(gab, cfg):
+    """Lit sur le gabarit la table « liste des folios » : lignes Liste_Folio modèles (x, 1re ligne,
+    pas, échelle) et entités de la grille + en-têtes (calque dédié) près de ces lignes."""
+    gmsp = gab.modelspace()
+    refs = [e for e in gmsp if e.dxftype() == "INSERT"
+            and e.dxf.name == cfg.PLANS_BLOC_LISTE_FOLIO]
+    if not refs:
+        return None
+    refs.sort(key=lambda e: -e.dxf.insert.y)
+    x0, y0 = refs[0].dxf.insert.x, refs[0].dxf.insert.y
+    pas = (y0 - refs[-1].dxf.insert.y) / (len(refs) - 1) if len(refs) > 1 else 4.0
+    echelle = refs[0].dxf.xscale or 1.0
+    xs = [e.dxf.insert.x for e in refs]
+    table = [e for e in gmsp if e.dxf.layer == cfg.PLANS_SOMMAIRE_TABLEAU_CALQUE
+             and _pres_de(e, min(xs) - 15, y0 - 200 * pas, max(xs) + 300, y0 + 20)]
+    return {"x0": x0, "y0": y0, "pas": pas, "echelle": echelle, "table": table}
+
+
+def _pres_de(e, xmin, ymin, xmax, ymax):
+    import numpy as np
+    p = _points_entite(e)
+    if p is not None and len(p):
+        cx, cy = float(np.mean(p[:, 0])), float(np.mean(p[:, 1]))
+    elif e.dxftype() in ("MTEXT", "TEXT", "INSERT"):
+        cx, cy = e.dxf.insert.x, e.dxf.insert.y
+    else:
+        return False
+    return xmin <= cx <= xmax and ymin <= cy <= ymax
+
+
+def _copier_decale(e, lay, dx, dy):
+    """Recrée dans l'espace papier `lay`, décalée de (dx, dy), une grille ou un en-tête."""
+    t = e.dxftype()
+    attribs = {"layer": e.dxf.layer}
+    if t == "LINE":
+        lay.add_line((e.dxf.start.x + dx, e.dxf.start.y + dy),
+                     (e.dxf.end.x + dx, e.dxf.end.y + dy), dxfattribs=attribs)
+    elif t == "LWPOLYLINE":
+        pts = [(x + dx, y + dy) for x, y in e.get_points("xy")]
+        lay.add_lwpolyline(pts, close=e.closed, dxfattribs=attribs)
+    elif t in ("MTEXT", "TEXT"):
+        txt = e.text if t == "MTEXT" else e.dxf.text
+        attribs["char_height"] = getattr(e.dxf, "char_height", 2.0) if t == "MTEXT" \
+            else getattr(e.dxf, "height", 2.0)
+        attribs["insert"] = (e.dxf.insert.x + dx, e.dxf.insert.y + dy)
+        lay.add_mtext(txt, dxfattribs=attribs)
+
+
+def _creer_sommaire(cible, gab, champs, plans, cart_insert, cfg):
+    """Crée le folio 001 « Liste des folios » : la table (grille + en-têtes) est recopiée du
+    gabarit dans l'ESPACE PAPIER (pas de fenêtre sur le modelspace), puis une ligne Liste_Folio par
+    folio aux positions lues sur le gabarit ; cadre + cartouche folio (titre rempli)."""
     folios_src = champs.get("folios") or [{} for _ in plans]
     lignes = [(0, cfg.PLANS_DESIGNATION_GARDE, champs.get("indice_garde", "")),
               (cfg.PLANS_FOLIO_SOMMAIRE, cfg.PLANS_DESIGNATION_SOMMAIRE,
                champs.get("indice_sommaire", ""))]
     for i, f in enumerate(folios_src):
         lignes.append((cfg.PLANS_FOLIO_DEPART + i, f.get("designation", ""), f.get("indice", "")))
-    lt = cfg.PLANS_LISTE_FOLIO_TAGS
-    ox, oy = cfg.PLANS_LISTE_FOLIO_ORIGINE
-    for j, (num, desig, ind) in enumerate(lignes):
-        y = oy + j * cfg.PLANS_LISTE_FOLIO_PAS
-        msp.add_blockref(cfg.PLANS_BLOC_LISTE_FOLIO, (ox, y)).add_auto_attribs(
-            {lt["num"]: str(num), lt["designation"]: desig, lt["indice"]: ind})
+
     lay = cible.layouts.new(cfg.PLANS_PRESENTATION_SOMMAIRE)
     lay.add_blockref(cfg.PLANS_BLOC_CADRE, (0, 0))
-    y_bas = oy + (len(lignes) - 1) * cfg.PLANS_LISTE_FOLIO_PAS
-    hauteur = max(abs(oy - y_bas) + 20, vp_size[1])
-    lay.add_viewport(center=vp_center, size=vp_size, view_center_point=(ox + 30, (oy + y_bas) / 2),
-                     view_height=hauteur)
+    info = _lire_table_sommaire(gab, cfg)
+    if info is not None:
+        if cfg.PLANS_SOMMAIRE_TABLEAU_CALQUE not in cible.layers:
+            cible.layers.add(cfg.PLANS_SOMMAIRE_TABLEAU_CALQUE)
+        import numpy as np
+        pts = [p for e in info["table"] for p in (_points_entite(e),)
+               if p is not None and len(p)]
+        tbbox = np.vstack(pts) if pts else np.array([[info["x0"], info["y0"]]])
+        coinx, coiny = cfg.PLANS_SOMMAIRE_TABLEAU_COIN
+        dx, dy = coinx - float(tbbox[:, 0].min()), coiny - float(tbbox[:, 1].max())
+        for e in info["table"]:                      # grille + en-têtes → espace papier
+            _copier_decale(e, lay, dx, dy)
+        lt = cfg.PLANS_LISTE_FOLIO_TAGS
+        for j, (num, desig, ind) in enumerate(lignes):
+            px = info["x0"] + dx
+            py = info["y0"] - j * info["pas"] + dy
+            lay.add_blockref(cfg.PLANS_BLOC_LISTE_FOLIO, (px, py),
+                             dxfattribs={"xscale": info["echelle"], "yscale": info["echelle"]}
+                             ).add_auto_attribs({lt["num"]: str(num), lt["designation"]: desig,
+                                                 lt["indice"]: ind})
+
     t = cfg.PLANS_CARTOUCHE_FOLIO_TAGS
     vals = {t["folio"]: cfg.PLANS_FOLIO_FORMAT.format(cfg.PLANS_FOLIO_SOMMAIRE),
             t["indice"]: champs.get("indice_sommaire", ""), t["titre"]: champs.get("titre", ""),
@@ -278,6 +338,9 @@ def _creer_sommaire(cible, champs, plans, vp_center, vp_size, cart_insert, cfg):
     for v in cfg.PLANS_CARTOUCHE_FOLIO_VIDES:
         vals[v] = ""
     lay.add_blockref(cfg.PLANS_BLOC_CARTOUCHE_FOLIO, cart_insert).add_auto_attribs(vals)
+    vp = lay.main_viewport()                         # l'ensemble ne montre pas les plans
+    if vp is not None:
+        vp.frozen_layers = [cfg.PLANS_CALQUE_PLANS, cfg.PLANS_CALQUE_SCAN]
 
 
 def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zones=None,
@@ -330,7 +393,7 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
     for i, (nom_bloc, zone) in enumerate(blocs):
         minx, miny, maxx, maxy = zone
         dx = i * (largeur_max + cfg.PLANS_ECART_PLANS)
-        msp.add_blockref(nom_bloc, (dx, 0))
+        msp.add_blockref(nom_bloc, (dx, 0), dxfattribs={"layer": cfg.PLANS_CALQUE_PLANS})
 
         ech = echelle or _echelle_remplissage(maxx - minx, maxy - miny, vp_size[0], vp_size[1])
         folio_str = cfg.PLANS_FOLIO_FORMAT.format(cfg.PLANS_FOLIO_DEPART + i)
@@ -355,7 +418,21 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
     if pages_garde:                                 # étape 2b : PGDG + folio 001
         nb_folios = 2 + len(plans)                  # PGDG + sommaire + plans
         _creer_pgdg(cible, gab, champs, nb_folios, cfg)
-        _creer_sommaire(cible, champs, plans, vp_center, vp_size, cart_insert, cfg)
+        _creer_sommaire(cible, gab, champs, plans, cart_insert, cfg)
+        _ordonner_onglets(cible, cfg)
 
     cible.saveas(str(sortie_path))
     return str(sortie_path)
+
+
+def _ordonner_onglets(cible, cfg):
+    """Supprime la présentation vide par défaut (« Layout1 ») et ordonne les onglets PGDG, 001,
+    002, 003… (taborder)."""
+    if "Layout1" in cible.layouts:
+        cible.layouts.delete("Layout1")
+    ordre = [cfg.PLANS_PRESENTATION_GARDE, cfg.PLANS_PRESENTATION_SOMMAIRE]
+    autres = sorted(la.name for la in cible.layouts
+                    if la.name not in ("Model", *ordre))
+    for i, nom in enumerate(ordre + autres):
+        if nom in cible.layouts:
+            cible.layouts.get(nom).dxf.taborder = i + 1

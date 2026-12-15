@@ -43,6 +43,17 @@ def _gabarit_fab(tmp_path):
     lf = doc.blocks.new("Liste_Folio")
     for i, tag in enumerate(["NUMFOLIO", "DESIGNATION", "INDICE"]):
         lf.add_attdef(tag, (2 + i * 20, 0), text="")
+    # Table de la liste des folios (grille + en-têtes) + lignes modèles, en modelspace du gabarit
+    m = doc.modelspace()
+    for x in (500, 520, 630, 660):              # colonnes de la grille
+        m.add_line((x, 400), (x, 480), dxfattribs={"layer": "BYES_TABLEAU"})
+    for y in (400, 470, 480):                   # lignes de la grille
+        m.add_line((500, y), (660, y), dxfattribs={"layer": "BYES_TABLEAU"})
+    for tag, x in (("FOLIO", 505), ("DESIGNATION", 522), ("INDICE", 632)):
+        m.add_mtext(tag, dxfattribs={"insert": (x, 476), "char_height": 2,
+                                     "layer": "BYES_TABLEAU"})
+    for j, y in enumerate((468, 464, 460)):     # 3 lignes modèles (pas 4, échelle 0.5)
+        m.add_blockref("Liste_Folio", (502, y), dxfattribs={"xscale": 0.5, "yscale": 0.5})
     pgdg = doc.layouts.new("PGDG")
     pgdg.add_blockref("CadreA3-h", (0, 3))
     pgdg.add_blockref("133_cartouche_transpole", (390, 12))
@@ -419,23 +430,60 @@ class TestPagesGarde:
         assert "28/12/1995" in textes
         assert "B" in textes and "A" in textes
 
-    def test_sommaire_liste_folio(self, tmp_path):
+    def test_sommaire_liste_folio_en_papier(self, tmp_path):
         doc = _assembler_garde(tmp_path)
         f1 = doc.layouts.get("001")
-        lignes = [e for e in doc.modelspace() if e.dxftype() == "INSERT"
-                  and e.dxf.name == "Liste_Folio"]
-        assert len(lignes) == 4              # folios 0,1,2,3
+        # lignes Liste_Folio dans l'ESPACE PAPIER du folio 001, PAS en modelspace
+        lignes = [e for e in f1 if e.dxftype() == "INSERT" and e.dxf.name == "Liste_Folio"]
+        assert len(lignes) == 4
+        assert not [e for e in doc.modelspace() if e.dxftype() == "INSERT"
+                    and e.dxf.name == "Liste_Folio"]
+        # une ligne par folio, dans l'ordre vertical (folio 0 en haut)
+        ordre = sorted(lignes, key=lambda e: -e.dxf.insert.y)
+        nums = [{a.dxf.tag: a.dxf.text for a in e.attribs}["NUMFOLIO"] for e in ordre]
+        assert nums == ["0", "1", "2", "3"]
         rangs = {}
         for e in lignes:
             at = {a.dxf.tag: a.dxf.text for a in e.attribs}
             rangs[at["NUMFOLIO"]] = (at["DESIGNATION"], at["INDICE"])
         assert rangs["0"] == ("PAGE DE GARDE", "B")
-        assert rangs["1"] == ("LISTE DES FOLIOS", "B")
         assert rangs["2"] == ("IMPLANTATION TUNNEL", "A")
-        # folio 001 : cadre + cartouche folio + une fenêtre qui cadre la liste
-        noms = {e.dxf.name for e in f1 if e.dxftype() == "INSERT"}
-        assert "CadreA3-h" in noms and CART in noms
-        assert any(e.dxftype() == "VIEWPORT" and e.dxf.view_height for e in f1)
+
+    def test_sommaire_grille_et_entetes(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        f1 = doc.layouts.get("001")
+        # grille + en-têtes recopiées du gabarit (calque BYES_TABLEAU) en espace papier
+        grille = [e for e in f1 if e.dxf.layer == "BYES_TABLEAU"
+                  and e.dxftype() in ("LINE", "LWPOLYLINE")]
+        assert grille
+        entetes = {e.text for e in f1 if e.dxftype() == "MTEXT"
+                   and e.dxf.layer == "BYES_TABLEAU"}
+        assert {"FOLIO", "DESIGNATION", "INDICE"} <= entetes
+
+    def test_sommaire_aucun_plan_visible(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        f1 = doc.layouts.get("001")
+        # pas de fenêtre de contenu (le modelspace, donc les plans, n'est pas montré)
+        assert not any(e.dxftype() == "VIEWPORT" and dp._est_fenetre_contenu(e) for e in f1)
+        # toute fenêtre restante du folio 001 gèle le calque des plans
+        for e in f1:
+            if e.dxftype() == "VIEWPORT" and e.dxf.view_height:
+                assert "PLANS" in (e.frozen_layers or [])
+
+    def test_titre_document_sur_tous_les_folios(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        for nom in ("001", "002", "003"):
+            cart = next(e for e in doc.layouts.get(nom) if e.dxftype() == "INSERT"
+                        and e.dxf.name == CART)
+            at = {a.dxf.tag: a.dxf.text for a in cart.attribs}
+            assert at["TITRE_DOCUMENT"] == "BASSE TENSION TUNNEL"
+
+    def test_onglets_ordonnes_sans_layout1(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        noms = [la.name for la in doc.layouts]
+        assert "Layout1" not in noms
+        ordre = {la.name: la.dxf.taborder for la in doc.layouts if la.name != "Model"}
+        assert ordre["PGDG"] < ordre["001"] < ordre["002"] < ordre["003"]
 
     def test_sans_pages_garde_inchange(self, tmp_path):
         # pages_garde absent (défaut) : aucune présentation PGDG ni Liste_Folio
