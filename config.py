@@ -1066,6 +1066,34 @@ class Config:
     PLANS_ECHELLES_STANDARD = (2.0, 1.5, 1.25, 1.0, 0.75, 0.5, 0.4, 0.35, 0.3, 0.25, 0.2,
                                0.15, 0.1, 0.05, 0.04, 0.025, 0.02, 0.01)
     PLANS_CARTOUCHE_FOLIO_VIDES = ("REF_FOURNISSEUR",)   # attributs mis à vide (pas le « # »)
+    # Pages de garde (étape 2b) : PGDG (cartouche 133 + historique + zone industriel) et folio 001
+    # « Liste des folios ». Positions des blocs LUES sur les présentations PGDG/001 du gabarit.
+    PLANS_PRESENTATION_GARDE: str = "PGDG"
+    PLANS_PRESENTATION_SOMMAIRE: str = "001"
+    PLANS_BLOC_CARTOUCHE_GARDE: str = "133_cartouche_transpole"
+    PLANS_BLOC_HISTORIQUE: str = "Historique_transpole"
+    PLANS_BLOC_ZONE_INDUS: str = "Zone industriel"
+    PLANS_BLOC_LISTE_FOLIO: str = "Liste_Folio"
+    # Champ du dossier → étiquette d'attribut du cartouche 133 ; NBPAGES est calculé.
+    PLANS_CARTOUCHE_GARDE_TAGS = {
+        "titre": "TITRE", "ref": "REF_PRINC", "ref_fournisseur": "REF_FOUR",
+        "niveau": "NIV_MAIN", "nom": "NOM", "format": "FORMAT", "echelle": "ECHELLE",
+        "annee": "ANN_REMPL", "revision": "REV", "valideur": "NOM_VALID",
+        "dessinateur": "NOM_DESS",
+    }
+    PLANS_CARTOUCHE_GARDE_NBPAGES: str = "NBPAGES"   # rempli = nombre total de folios (calculé)
+    # Lignes d'historique : MTEXT posés près du bloc Historique (offsets vs son point d'insertion).
+    PLANS_HISTORIQUE_COLONNES = {"edition": -174.0, "texte": -164.0, "date": -105.0}
+    PLANS_HISTORIQUE_Y0: float = -9.0             # 1re ligne (la plus récente en haut)
+    PLANS_HISTORIQUE_PAS: float = -4.0            # vers le bas
+    PLANS_HISTORIQUE_HAUTEUR: float = 1.8         # hauteur du texte
+    # Liste des folios : une ligne Liste_Folio par folio (empilées), cadrée par le folio 001.
+    PLANS_LISTE_FOLIO_TAGS = {"num": "NUMFOLIO", "designation": "DESIGNATION", "indice": "INDICE"}
+    PLANS_LISTE_FOLIO_ORIGINE = (100.0, 240.0)    # model, 1re ligne
+    PLANS_LISTE_FOLIO_PAS: float = -6.0           # espacement vertical (vers le bas)
+    PLANS_FOLIO_SOMMAIRE: int = 1                 # numéro du folio « liste des folios »
+    PLANS_DESIGNATION_GARDE: str = "PAGE DE GARDE"
+    PLANS_DESIGNATION_SOMMAIRE: str = "LISTE DES FOLIOS"
     # Zone utile trouvée sur le PLAN SEUL (jamais sur la référence : elle ne sert qu'à mesurer).
     # Cadre = contour de feuille (couvre presque les deux dimensions) ou entité collée à un bord ;
     # cartouche = bloc du coin bas-droite ; règle = fine bande du bas. Le reste = zone utile.

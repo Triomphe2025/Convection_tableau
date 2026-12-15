@@ -30,6 +30,24 @@ def _gabarit_fab(tmp_path):
         lay.add_viewport(center=(210, 150), size=(380, 263),
                          view_center_point=vc, view_height=263 / ECHELLE)
         lay.add_blockref(CART, (330, 10))
+    # Blocs et présentation PGDG pour l'étape 2b (pages de garde)
+    c133 = doc.blocks.new("133_cartouche_transpole")
+    c133.add_lwpolyline([(0, 0), (160, 0), (160, 50), (0, 50)], close=True)
+    for i, tag in enumerate(["TITRE", "REF_PRINC", "REF_FOUR", "NIV_MAIN", "NOM", "FORMAT",
+                             "NBPAGES", "ECHELLE", "ANN_REMPL", "REV", "NOM_VALID", "NOM_DESS"]):
+        c133.add_attdef(tag, (2, 2 + i * 3), text="")
+    hist = doc.blocks.new("Historique_transpole")
+    hist.add_lwpolyline([(0, 0), (180, 0), (180, 20), (0, 20)], close=True)
+    doc.blocks.new("Zone industriel").add_lwpolyline([(0, 0), (60, 0), (60, 40), (0, 40)],
+                                                     close=True)
+    lf = doc.blocks.new("Liste_Folio")
+    for i, tag in enumerate(["NUMFOLIO", "DESIGNATION", "INDICE"]):
+        lf.add_attdef(tag, (2 + i * 20, 0), text="")
+    pgdg = doc.layouts.new("PGDG")
+    pgdg.add_blockref("CadreA3-h", (0, 3))
+    pgdg.add_blockref("133_cartouche_transpole", (390, 12))
+    pgdg.add_blockref("Zone industriel", (209, 72))
+    pgdg.add_blockref("Historique_transpole", (390, 276))
     chemin = tmp_path / "gabarit.dxf"
     doc.saveas(str(chemin))
     return str(chemin)
@@ -345,6 +363,91 @@ class TestDetecterZone:
         vp = next(e for e in doc.layouts.get("002") if e.dxftype() == "VIEWPORT"
                   and e.dxf.view_height)
         assert "SCAN_CARTOUCHE" in vp.frozen_layers
+
+
+def _champs_garde():
+    return {
+        "titre": "BASSE TENSION TUNNEL", "ref_principal": "P1B.C.PRE.ECL.204.037",
+        "cartouche_133": {
+            "titre": "BASSE TENSION TUNNEL", "ref": "P1B.C.PRE.ECL.204.037",
+            "ref_fournisseur": "", "niveau": "PAS DE NIVEAU", "nom": "P1B....DWG",
+            "format": "HF", "echelle": "1/100", "annee": "", "revision": "B",
+            "valideur": "KLI", "dessinateur": "BTP INGENIERIE"},
+        "historique": [{"edition": "B", "date": "21/07/2026", "texte": "Mise à jour marché"},
+                       {"edition": "A", "date": "28/12/1995", "texte": "Passage en recolement"}],
+        "indice_garde": "B", "indice_sommaire": "B",
+        "folios": [{"indice": "A", "designation": "IMPLANTATION TUNNEL"},
+                   {"indice": "A", "designation": "IMPLANTATION TUNNEL"}],
+    }
+
+
+def _assembler_garde(tmp_path):
+    gab = _gabarit_fab(tmp_path)
+    plans = [_plan_fab(tmp_path, "p1.dxf", 0), _plan_fab(tmp_path, "p2.dxf", 1000)]
+    sortie = tmp_path / "dossier_garde.dxf"
+    dp.assembler_dossier(plans, gab, _champs_garde(), str(sortie), pages_garde=True)
+    return ezdxf.readfile(str(sortie))
+
+
+class TestPagesGarde:
+
+    def test_pgdg_cartouche_133_rempli(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        pgdg = doc.layouts.get("PGDG")
+        cart = next(e for e in pgdg if e.dxftype() == "INSERT"
+                    and e.dxf.name == "133_cartouche_transpole")
+        at = {a.dxf.tag: a.dxf.text for a in cart.attribs}
+        assert at["TITRE"] == "BASSE TENSION TUNNEL"
+        assert at["REF_PRINC"] == "P1B.C.PRE.ECL.204.037"
+        assert at["REV"] == "B"
+        assert at["NOM_DESS"] == "BTP INGENIERIE"
+
+    def test_pgdg_nbpages_calcule(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        cart = next(e for e in doc.layouts.get("PGDG") if e.dxftype() == "INSERT"
+                    and e.dxf.name == "133_cartouche_transpole")
+        at = {a.dxf.tag: a.dxf.text for a in cart.attribs}
+        assert at["NBPAGES"] == "4"          # PGDG + sommaire + 2 plans
+
+    def test_pgdg_historique_et_blocs(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        pgdg = doc.layouts.get("PGDG")
+        noms = {e.dxf.name for e in pgdg if e.dxftype() == "INSERT"}
+        assert {"CadreA3-h", "Zone industriel", "Historique_transpole"} <= noms
+        textes = {e.text for e in pgdg if e.dxftype() == "MTEXT"}
+        assert "Mise à jour marché" in textes
+        assert "28/12/1995" in textes
+        assert "B" in textes and "A" in textes
+
+    def test_sommaire_liste_folio(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        f1 = doc.layouts.get("001")
+        lignes = [e for e in doc.modelspace() if e.dxftype() == "INSERT"
+                  and e.dxf.name == "Liste_Folio"]
+        assert len(lignes) == 4              # folios 0,1,2,3
+        rangs = {}
+        for e in lignes:
+            at = {a.dxf.tag: a.dxf.text for a in e.attribs}
+            rangs[at["NUMFOLIO"]] = (at["DESIGNATION"], at["INDICE"])
+        assert rangs["0"] == ("PAGE DE GARDE", "B")
+        assert rangs["1"] == ("LISTE DES FOLIOS", "B")
+        assert rangs["2"] == ("IMPLANTATION TUNNEL", "A")
+        # folio 001 : cadre + cartouche folio + une fenêtre qui cadre la liste
+        noms = {e.dxf.name for e in f1 if e.dxftype() == "INSERT"}
+        assert "CadreA3-h" in noms and CART in noms
+        assert any(e.dxftype() == "VIEWPORT" and e.dxf.view_height for e in f1)
+
+    def test_sans_pages_garde_inchange(self, tmp_path):
+        # pages_garde absent (défaut) : aucune présentation PGDG ni Liste_Folio
+        gab = _gabarit_fab(tmp_path)
+        plans = [_plan_fab(tmp_path, "p1.dxf", 0)]
+        sortie = tmp_path / "d.dxf"
+        dp.assembler_dossier(plans, gab, {"titre": "T", "ref_principal": "R",
+                                          "folios": [{"indice": "A"}]}, str(sortie))
+        doc = ezdxf.readfile(str(sortie))
+        assert "PGDG" not in [la.name for la in doc.layouts]
+        assert not [e for e in doc.modelspace() if e.dxftype() == "INSERT"
+                    and e.dxf.name == "Liste_Folio"]
 
 
 def e_echelle(vp):

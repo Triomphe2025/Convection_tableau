@@ -223,13 +223,71 @@ def _echelle_remplissage(zone_w, zone_h, win_w, win_h, echelles=None):
     return echelles[-1]
 
 
+def _creer_pgdg(cible, gab, champs, nb_folios, cfg):
+    """Crée la présentation PGDG (page de garde) : cadre + 133 rempli (NBPAGES calculé) + zone
+    industriel + historique (bloc + lignes MTEXT). Positions des blocs LUES sur le gabarit."""
+    pg = _layout(gab, cfg.PLANS_PRESENTATION_GARDE)
+    if pg is None:
+        return
+    pos = {e.dxf.name: (e.dxf.insert.x, e.dxf.insert.y) for e in pg if e.dxftype() == "INSERT"}
+    lay = cible.layouts.new(cfg.PLANS_PRESENTATION_GARDE)
+    for nom in (cfg.PLANS_BLOC_CADRE, cfg.PLANS_BLOC_ZONE_INDUS, cfg.PLANS_BLOC_HISTORIQUE):
+        if nom in pos:
+            lay.add_blockref(nom, pos[nom])
+    c133 = champs.get("cartouche_133", {})
+    vals = {tag: c133.get(champ, "") for champ, tag in cfg.PLANS_CARTOUCHE_GARDE_TAGS.items()}
+    vals[cfg.PLANS_CARTOUCHE_GARDE_NBPAGES] = str(nb_folios)       # NBPAGES = total des folios
+    lay.add_blockref(cfg.PLANS_BLOC_CARTOUCHE_GARDE,
+                     pos.get(cfg.PLANS_BLOC_CARTOUCHE_GARDE, (0, 0))).add_auto_attribs(vals)
+    hx, hy = pos.get(cfg.PLANS_BLOC_HISTORIQUE, (0, 0))
+    for i, ligne in enumerate(champs.get("historique", [])):     # la plus récente en haut
+        y = hy + cfg.PLANS_HISTORIQUE_Y0 + i * cfg.PLANS_HISTORIQUE_PAS
+        for champ, dx in cfg.PLANS_HISTORIQUE_COLONNES.items():
+            txt = ligne.get(champ, "")
+            if txt:
+                lay.add_mtext(txt, dxfattribs={"insert": (hx + dx, y),
+                                               "char_height": cfg.PLANS_HISTORIQUE_HAUTEUR})
+
+
+def _creer_sommaire(cible, champs, plans, vp_center, vp_size, cart_insert, cfg):
+    """Crée le folio 001 « Liste des folios » : une ligne Liste_Folio par folio (PGDG, sommaire,
+    plans), empilées en model space, cadrées par une fenêtre ; cadre + cartouche folio."""
+    msp = cible.modelspace()
+    folios_src = champs.get("folios") or [{} for _ in plans]
+    lignes = [(0, cfg.PLANS_DESIGNATION_GARDE, champs.get("indice_garde", "")),
+              (cfg.PLANS_FOLIO_SOMMAIRE, cfg.PLANS_DESIGNATION_SOMMAIRE,
+               champs.get("indice_sommaire", ""))]
+    for i, f in enumerate(folios_src):
+        lignes.append((cfg.PLANS_FOLIO_DEPART + i, f.get("designation", ""), f.get("indice", "")))
+    lt = cfg.PLANS_LISTE_FOLIO_TAGS
+    ox, oy = cfg.PLANS_LISTE_FOLIO_ORIGINE
+    for j, (num, desig, ind) in enumerate(lignes):
+        y = oy + j * cfg.PLANS_LISTE_FOLIO_PAS
+        msp.add_blockref(cfg.PLANS_BLOC_LISTE_FOLIO, (ox, y)).add_auto_attribs(
+            {lt["num"]: str(num), lt["designation"]: desig, lt["indice"]: ind})
+    lay = cible.layouts.new(cfg.PLANS_PRESENTATION_SOMMAIRE)
+    lay.add_blockref(cfg.PLANS_BLOC_CADRE, (0, 0))
+    y_bas = oy + (len(lignes) - 1) * cfg.PLANS_LISTE_FOLIO_PAS
+    hauteur = max(abs(oy - y_bas) + 20, vp_size[1])
+    lay.add_viewport(center=vp_center, size=vp_size, view_center_point=(ox + 30, (oy + y_bas) / 2),
+                     view_height=hauteur)
+    t = cfg.PLANS_CARTOUCHE_FOLIO_TAGS
+    vals = {t["folio"]: cfg.PLANS_FOLIO_FORMAT.format(cfg.PLANS_FOLIO_SOMMAIRE),
+            t["indice"]: champs.get("indice_sommaire", ""), t["titre"]: champs.get("titre", ""),
+            t["ref"]: champs.get("ref_principal", "")}
+    for v in cfg.PLANS_CARTOUCHE_FOLIO_VIDES:
+        vals[v] = ""
+    lay.add_blockref(cfg.PLANS_BLOC_CARTOUCHE_FOLIO, cart_insert).add_auto_attribs(vals)
+
+
 def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zones=None,
-                      cfg=None):
+                      cfg=None, pages_garde=False):
     """Assemble un dossier : importe les blocs du gabarit, pose les plans côte à côte, crée une
     présentation A3 par plan (cadre + fenêtre cadrée sur la zone utile à l'échelle de remplissage
     + cartouche folio rempli). La zone utile et le rebut (contour, cartouche, règle → calque gelé)
     sont trouvés sur chaque plan par `detecter_zone_utile` ; `zones[i]` force la fenêtre d'un plan
-    (le banc de mesure), sans changer le tri des calques. Rend le chemin écrit."""
+    (le banc de mesure), sans changer le tri des calques. `pages_garde` ajoute la PGDG et le folio
+    001 « Liste des folios » (étape 2b). Rend le chemin écrit."""
     import ezdxf
     from ezdxf.addons import Importer
     cfg = cfg or Config
@@ -241,8 +299,12 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
     cible.header["$INSUNITS"] = 4                   # millimètres
     if cfg.PLANS_CALQUE_SCAN not in cible.layers:
         cible.layers.add(cfg.PLANS_CALQUE_SCAN)
+    a_importer = [cfg.PLANS_BLOC_CADRE, cfg.PLANS_BLOC_CARTOUCHE_FOLIO]
+    if pages_garde:
+        a_importer += [cfg.PLANS_BLOC_CARTOUCHE_GARDE, cfg.PLANS_BLOC_HISTORIQUE,
+                       cfg.PLANS_BLOC_ZONE_INDUS, cfg.PLANS_BLOC_LISTE_FOLIO]
     imp = Importer(gab, cible)
-    imp.import_blocks([cfg.PLANS_BLOC_CADRE, cfg.PLANS_BLOC_CARTOUCHE_FOLIO])
+    imp.import_blocks([n for n in a_importer if n in gab.blocks])
     imp.finalize()
 
     msp = cible.modelspace()
@@ -289,6 +351,11 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
         for t in cfg.PLANS_CARTOUCHE_FOLIO_VIDES:       # écrit « vide », pas le « # » du champ
             vals[t] = ""
         lay.add_blockref(cfg.PLANS_BLOC_CARTOUCHE_FOLIO, cart_insert).add_auto_attribs(vals)
+
+    if pages_garde:                                 # étape 2b : PGDG + folio 001
+        nb_folios = 2 + len(plans)                  # PGDG + sommaire + plans
+        _creer_pgdg(cible, gab, champs, nb_folios, cfg)
+        _creer_sommaire(cible, champs, plans, vp_center, vp_size, cart_insert, cfg)
 
     cible.saveas(str(sortie_path))
     return str(sortie_path)
