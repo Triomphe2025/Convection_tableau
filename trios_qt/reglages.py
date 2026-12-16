@@ -17,6 +17,7 @@ _CLE_PROFIL_DEFAUT = "lecture/profil_defaut"
 _CLE_MODE_LOT_DEFAUT = "lecture/mode_lot_defaut"
 _CLE_RELIRE_CACHE = "lecture/relire_cache"
 _CLE_MODE_EXPERT = "affichage/mode_expert"
+_CLE_GABARIT = "plans/gabarit"
 # _CLE_API : ancien emplacement (clair), lu puis migré, jamais réécrit.
 # _CLE_API_PROTEGEE : blob DPAPI base64 (jamais la clé en clair).
 _CLE_API = "ocr/cle_api"
@@ -44,6 +45,16 @@ def lire_dossier_sortie():
 
 def ecrire_dossier_sortie(chemin):
     _settings().setValue(_CLE_DOSSIER, chemin or "")
+
+
+def lire_gabarit():
+    """Chemin du gabarit DXF des dossiers de plans (défaut : Config.PLANS_GABARIT)."""
+    from config import Config
+    return _settings().value(_CLE_GABARIT, Config.PLANS_GABARIT, type=str)
+
+
+def ecrire_gabarit(chemin):
+    _settings().setValue(_CLE_GABARIT, chemin or "")
 
 
 def lire_profil_defaut():

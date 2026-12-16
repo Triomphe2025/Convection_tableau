@@ -646,6 +646,41 @@ QComboBox QAbstractItemView {{
     selection-background-color: {c['sureleve']};
     outline: none;
 }}
+QPlainTextEdit, QTextEdit {{
+    background-color: {c['fond']};
+    color: {c['texte']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+    padding: 6px 8px;
+    selection-background-color: {c['action_principale']};
+}}
+QPlainTextEdit:focus, QTextEdit:focus {{
+    border: 1px solid {c['action_principale']};
+}}
+QTableWidget {{
+    background-color: {c['fond']};
+    alternate-background-color: {c['surface']};
+    color: {c['texte']};
+    gridline-color: {c['trait']};
+    border: 1px solid {c['trait']};
+    border-radius: {int(r['bouton'])}px;
+    outline: none;
+}}
+QTableWidget::item:selected {{
+    background-color: {c['sureleve']};
+    color: {c['texte']};
+}}
+QHeaderView::section {{
+    background-color: {c['surface']};
+    color: {c['texte_secondaire']};
+    border: none;
+    border-bottom: 1px solid {c['trait']};
+    padding: 5px 8px;
+}}
+QTableCornerButton::section {{
+    background-color: {c['surface']};
+    border: none;
+}}
 #action_principale {{
     background-color: {c['action_principale']};
     color: {c['texte']};

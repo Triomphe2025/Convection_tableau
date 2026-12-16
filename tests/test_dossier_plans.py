@@ -564,5 +564,32 @@ class TestPagesGarde:
                     and e.dxf.name == "Liste_Folio"]
 
 
+class TestFormulaireDossier:
+    """Champs générés depuis le gabarit + relecture d'un dossier existant (2c, parties pures)."""
+
+    def test_attributs_gabarit(self, tmp_path):
+        champs = dp.attributs_gabarit(_gabarit_fab(tmp_path))
+        # champs du 133 présents dans le gabarit (sans NBPAGES, calculé)
+        assert "ref" in champs and "revision" in champs and "dessinateur" in champs
+        assert "nbpages" not in champs
+
+    def test_reprendre_dossier(self, tmp_path):
+        gab = _gabarit_fab(tmp_path)
+        plans = [_plan_fab(tmp_path, "p1.dxf", 0), _plan_fab(tmp_path, "p2.dxf", 1000)]
+        sortie = tmp_path / "dossier_garde.dxf"
+        dp.assembler_dossier(plans, gab, _champs_garde(), str(sortie), pages_garde=True)
+        champs = dp.reprendre_dossier(str(sortie))
+        assert champs["cartouche_133"]["ref"] == "P1B.C.PRE.ECL.204.037"
+        assert champs["cartouche_133"]["revision"] == "B"
+        assert champs["titre"] == "BASSE TENSION TUNNEL"
+        assert champs["indice_garde"] == "B"
+        assert champs["folios"][0]["designation"] == "IMPLANTATION TUNNEL"
+        assert champs["folios"][0]["indice"] == "A"
+        hist = champs["historique"]
+        assert hist and hist[0]["edition"] == "B"
+        assert hist[0]["texte"] == "Mise à jour marché"
+        assert hist[0]["date"] == "21/07/2026"
+
+
 def e_echelle(vp):
     return vp.dxf.height / vp.dxf.view_height

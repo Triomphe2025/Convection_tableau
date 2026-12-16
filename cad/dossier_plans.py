@@ -497,6 +497,89 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
     return str(sortie_path)
 
 
+def attributs_gabarit(gabarit_path, cfg=None):
+    """Champs du dossier à saisir, générés depuis les attributs du cartouche 133 du gabarit (ceux
+    qui y sont présents), sans NBPAGES (calculé). Rend la liste des noms de champ (clé → étiquette
+    d'attribut) pour construire le formulaire de la carte « Dossier » (2c)."""
+    import ezdxf
+    cfg = cfg or Config
+    gab = ezdxf.readfile(str(gabarit_path))
+    bloc = gab.blocks.get(cfg.PLANS_BLOC_CARTOUCHE_GARDE) if cfg.PLANS_BLOC_CARTOUCHE_GARDE \
+        in gab.blocks else None
+    tags = {a.dxf.tag for a in bloc.query("ATTDEF")} if bloc is not None else set()
+    return {champ: tag for champ, tag in cfg.PLANS_CARTOUCHE_GARDE_TAGS.items()
+            if not tags or tag in tags}
+
+
+def reprendre_dossier(dxf_path, cfg=None):
+    """Relit un dossier existant (bouton « Reprendre depuis un dossier existant ») : valeurs du
+    cartouche 133, titre (136), indices garde/sommaire, désignation + indice par folio, lignes
+    d'historique. Rend un `champs` réutilisable par `assembler_dossier`. Ne lève jamais : un
+    dossier incomplet rend ce qui est lisible."""
+    import ezdxf
+    cfg = cfg or Config
+    champs = {"cartouche_133": {}, "folios": [], "historique": []}
+    try:
+        doc = ezdxf.readfile(str(dxf_path))
+    except Exception:
+        return champs
+    champ_par_tag = {tag: champ for champ, tag in cfg.PLANS_CARTOUCHE_GARDE_TAGS.items()}
+    pgdg = _layout(doc, cfg.PLANS_PRESENTATION_GARDE)
+    if pgdg is not None:
+        cart = next((e for e in pgdg if e.dxftype() == "INSERT"
+                     and e.dxf.name == cfg.PLANS_BLOC_CARTOUCHE_GARDE), None)
+        if cart is not None:
+            for a in cart.attribs:
+                if a.dxf.tag in champ_par_tag:
+                    champs["cartouche_133"][champ_par_tag[a.dxf.tag]] = a.dxf.text
+            champs["ref_principal"] = champs["cartouche_133"].get("ref", "")
+        champs["historique"] = _relire_historique(pgdg, doc, cfg)
+
+    folios = {}
+    for lay in doc.layouts:
+        for e in lay:
+            if e.dxftype() == "INSERT" and e.dxf.name == cfg.PLANS_BLOC_LISTE_FOLIO:
+                at = {a.dxf.tag: a.dxf.text for a in e.attribs}
+                lt = cfg.PLANS_LISTE_FOLIO_TAGS
+                try:
+                    folios[int(at.get(lt["num"], ""))] = (at.get(lt["designation"], ""),
+                                                          at.get(lt["indice"], ""))
+                except ValueError:
+                    continue
+    champs["indice_garde"] = folios.get(0, ("", ""))[1]
+    champs["indice_sommaire"] = folios.get(cfg.PLANS_FOLIO_SOMMAIRE, ("", ""))[1]
+    for num in sorted(n for n in folios if n >= cfg.PLANS_FOLIO_DEPART):
+        champs["folios"].append({"designation": folios[num][0], "indice": folios[num][1]})
+
+    som = _layout(doc, cfg.PLANS_PRESENTATION_SOMMAIRE)        # titre = 136 du folio 001
+    if som is not None:
+        c136 = next((e for e in som if e.dxftype() == "INSERT"
+                     and e.dxf.name == cfg.PLANS_BLOC_CARTOUCHE_FOLIO), None)
+        if c136 is not None:
+            at = {a.dxf.tag: a.dxf.text for a in c136.attribs}
+            champs["titre"] = at.get(cfg.PLANS_CARTOUCHE_FOLIO_TAGS["titre"], "")
+    return champs
+
+
+def _relire_historique(pgdg, doc, cfg):
+    """Lignes d'historique (MTEXT) du PGDG, regroupées par ligne (y) et réparties en colonnes
+    edition / texte / date d'après leur x (offsets du bloc Historique)."""
+    hist_ref = next((e for e in pgdg if e.dxftype() == "INSERT"
+                     and e.dxf.name == cfg.PLANS_BLOC_HISTORIQUE), None)
+    if hist_ref is None:
+        return []
+    hx = hist_ref.dxf.insert.x
+    colonnes = {champ: hx + dx for champ, dx in cfg.PLANS_HISTORIQUE_COLONNES.items()}
+    lignes = {}
+    for e in pgdg:
+        if e.dxftype() != "MTEXT" or not e.text.strip():
+            continue
+        y = round(e.dxf.insert.y, 1)
+        champ = min(colonnes, key=lambda c: abs(colonnes[c] - e.dxf.insert.x))
+        lignes.setdefault(y, {})[champ] = e.text
+    return [lignes[y] for y in sorted(lignes, reverse=True)]       # plus récente en haut
+
+
 def _ordonner_onglets(cible, cfg):
     """Supprime la présentation vide par défaut (« Layout1 ») et ordonne les onglets PGDG, 001,
     002, 003… (taborder)."""

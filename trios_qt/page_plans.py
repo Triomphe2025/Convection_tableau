@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from trios_qt import plans, reglages, theme
+from trios_qt.carte_dossier import CarteDossier
 
 # Formats de plan acceptés (sélection de fichiers ET glisser-déposer) ; une seule source.
 FORMATS = (".pdf", ".tif", ".tiff", ".png", ".jpg", ".jpeg")
@@ -59,6 +60,8 @@ class PagePlans(QWidget):
         colonne.addWidget(ajouter, 0, Qt.AlignmentFlag.AlignLeft)
 
         colonne.addWidget(self._carte_finesse())
+        self.carte_dossier = CarteDossier(reglages.lire_gabarit(), 0, self)
+        colonne.addWidget(self.carte_dossier)
         self.bouton_lancer = QPushButton("Lancer la vectorisation", self)
         self.bouton_lancer.setObjectName("action_principale")
         self.bouton_lancer.clicked.connect(self._lancer)
@@ -156,6 +159,7 @@ class PagePlans(QWidget):
             if Path(chemin).suffix.lower() in FORMATS:
                 self.liste.addItem(str(chemin))
         self._maj_etat_vide()
+        self.carte_dossier.definir_nb_plans(self.liste.count())   # un folio par plan
 
     # ── Glisser-déposer (R7) ──────────────────────────────────────────
     def dragEnterEvent(self, e) -> None:
