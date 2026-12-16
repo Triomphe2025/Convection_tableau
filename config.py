@@ -1092,7 +1092,8 @@ class Config:
     # Liste_Folio par folio aux positions lues sur le gabarit (pas et échelle du gabarit).
     PLANS_LISTE_FOLIO_TAGS = {"num": "NUMFOLIO", "designation": "DESIGNATION", "indice": "INDICE"}
     PLANS_SOMMAIRE_TABLEAU_CALQUE: str = "BYES_TABLEAU"   # calque de la grille + en-têtes
-    PLANS_SOMMAIRE_TABLEAU_COIN = (30.0, 275.0)   # coin haut-gauche de la table en papier (A3)
+    PLANS_SOMMAIRE_TABLEAU_COIN = (20.0, 282.0)   # coin haut-gauche de la table en papier (A3)
+    PLANS_SOMMAIRE_TABLEAU_ECHELLE: float = 2.0   # échelle de la table (comme ta présentation ×2)
     PLANS_CALQUE_PLANS: str = "PLANS"             # les plans posés → gelés dans le folio 001
     PLANS_FOLIO_SOMMAIRE: int = 1                 # numéro du folio « liste des folios »
     PLANS_DESIGNATION_GARDE: str = "PAGE DE GARDE"
@@ -1118,6 +1119,12 @@ class Config:
     # dont le centre est au bord de la zone et qui dépasse la zone en perpendiculaire → rebut.
     PLANS_CADRE_BORD_ZONE: float = 0.02          # « au bord de la zone » (part de la dimension)
     PLANS_CADRE_DEBORD: float = 0.02             # dépassement mini au-delà de la zone
+    # Rognage par amas : un petit amas isolé en bord de zone (trait de cadre resté, séparé du
+    # dessin par un trou) est retiré ; un amas dense (légende) est gardé même séparé.
+    PLANS_AMAS_PAS: float = 4.0                   # pas de l'histogramme (unités modèle)
+    PLANS_AMAS_SEUIL: float = 0.06               # densité mini d'une case pleine (part du max)
+    PLANS_AMAS_TROU: float = 20.0                # trou (unités modèle) qui sépare deux amas
+    PLANS_AMAS_POIDS_MIN: float = 0.05           # amas de bord gardé au-delà de ce poids (part)
 
     # ========================================
     # 🔧 MÉTHODES UTILITAIRES

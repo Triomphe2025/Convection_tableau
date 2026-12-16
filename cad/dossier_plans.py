@@ -153,8 +153,58 @@ def detecter_zone_utile(entites, cfg=None):
         if hors_v or hors_h or bord_v or bord_h:
             roles[i] = "cadre"
 
+    # 4e passage : rognage par amas — un petit amas isolé en bord de zone (trait de cadre resté,
+    # séparé du dessin par un trou) est retiré ; un amas dense (légende) est gardé même séparé.
+    utile_pts = [p for i, (e, p) in enumerate(polys) if roles[i] == "utile"]
+    if utile_pts:
+        up = np.vstack(utile_pts)
+        zx0, zx1 = _rogner_amas(up[:, 0], zone[0], zone[2], cfg)
+        zy0, zy1 = _rogner_amas(up[:, 1], zone[1], zone[3], cfg)
+        zone = (zx0, zy0, zx1, zy1)
+        for i, (e, p) in enumerate(polys):          # geler ce qui tombe hors de la zone rognée
+            if roles[i] != "utile":
+                continue
+            cx, cy = float(p[:, 0].mean()), float(p[:, 1].mean())
+            if cx < zx0 or cx > zx1 or cy < zy0 or cy > zy1:
+                roles[i] = "cadre"
+
     rebut = [e for i, (e, p) in enumerate(polys) if roles[i] != "utile"]
     return zone, rebut
+
+
+def _rogner_amas(valeurs, lo, hi, cfg):
+    """Rogne [lo, hi] en retirant les petits amas de bord isolés (trait de cadre resté). Un amas
+    dense (poids ≥ seuil) est gardé même séparé par un trou ; le contenu principal reste.
+    """
+    import numpy as np
+    if hi <= lo:
+        return lo, hi
+    pas = cfg.PLANS_AMAS_PAS
+    bins = np.arange(lo, hi + pas, pas)
+    if len(bins) < 3:
+        return lo, hi
+    h, _ = np.histogram(valeurs, bins)
+    if h.sum() == 0:
+        return lo, hi
+    dense = h >= max(1, cfg.PLANS_AMAS_SEUIL * h.max())
+    gb = int(round(cfg.PLANS_AMAS_TROU / pas))
+    amas, i = [], 0                                 # fusionne les cases denses à moins d'un trou
+    while i < len(dense):
+        if dense[i]:
+            j = i
+            while j + 1 < len(dense) and dense[j + 1:j + 2 + gb].any():
+                j += 1
+            amas.append((i, j, h[i:j + 1].sum() / h.sum()))
+            i = j + 1
+        else:
+            i += 1
+    if len(amas) < 2:
+        return lo, hi
+    while len(amas) > 1 and amas[-1][2] < cfg.PLANS_AMAS_POIDS_MIN:   # bord haut
+        amas.pop()
+    while len(amas) > 1 and amas[0][2] < cfg.PLANS_AMAS_POIDS_MIN:    # bord bas
+        amas.pop(0)
+    return float(bins[amas[0][0]]), float(bins[amas[-1][1] + 1])
 
 
 def _layout(doc, nom):
@@ -264,7 +314,23 @@ def _lire_table_sommaire(gab, cfg):
     xs = [e.dxf.insert.x for e in refs]
     table = [e for e in gmsp if e.dxf.layer == cfg.PLANS_SOMMAIRE_TABLEAU_CALQUE
              and _pres_de(e, min(xs) - 15, y0 - 200 * pas, max(xs) + 300, y0 + 20)]
+    table = _sans_trait_isole(table)
     return {"x0": x0, "y0": y0, "pas": pas, "echelle": echelle, "table": table}
+
+
+def _sans_trait_isole(table):
+    """Retire le trait isolé sous le tableau : les traits verticaux du cadre bornent le bas de la
+    table ; une entité sous ce bas est le trait parasite."""
+    spans = [(e, _points_entite(e)) for e in table]
+    avec = [(e, p) for e, p in spans if p is not None and len(p) >= 2]
+    if not avec:
+        return table
+    hauteur = max(p[:, 1].max() for _, p in avec) - min(p[:, 1].min() for _, p in avec)
+    verticaux = [p for _, p in avec if p[:, 1].max() - p[:, 1].min() > 0.5 * hauteur]
+    if not verticaux:
+        return table
+    bas = min(float(p[:, 1].min()) for p in verticaux)
+    return [e for e, p in spans if p is None or float(p[:, 1].max()) >= bas - 1.0]
 
 
 def _pres_de(e, xmin, ymin, xmax, ymax):
@@ -279,21 +345,24 @@ def _pres_de(e, xmin, ymin, xmax, ymax):
     return xmin <= cx <= xmax and ymin <= cy <= ymax
 
 
-def _copier_decale(e, lay, dx, dy):
-    """Recrée dans l'espace papier `lay`, décalée de (dx, dy), une grille ou un en-tête."""
+def _copier_transforme(e, lay, ox, oy, s, cx, cy):
+    """Recrée dans l'espace papier `lay` une grille ou un en-tête, à l'échelle `s` autour de
+    l'origine (ox, oy), posée au coin (cx, cy) : papier = (modèle − origine) × s + coin."""
+    def tr(x, y):
+        return (cx + (x - ox) * s, cy + (y - oy) * s)
     t = e.dxftype()
     attribs = {"layer": e.dxf.layer}
     if t == "LINE":
-        lay.add_line((e.dxf.start.x + dx, e.dxf.start.y + dy),
-                     (e.dxf.end.x + dx, e.dxf.end.y + dy), dxfattribs=attribs)
+        lay.add_line(tr(e.dxf.start.x, e.dxf.start.y), tr(e.dxf.end.x, e.dxf.end.y),
+                     dxfattribs=attribs)
     elif t == "LWPOLYLINE":
-        pts = [(x + dx, y + dy) for x, y in e.get_points("xy")]
-        lay.add_lwpolyline(pts, close=e.closed, dxfattribs=attribs)
+        lay.add_lwpolyline([tr(x, y) for x, y in e.get_points("xy")], close=e.closed,
+                           dxfattribs=attribs)
     elif t in ("MTEXT", "TEXT"):
         txt = e.text if t == "MTEXT" else e.dxf.text
-        attribs["char_height"] = getattr(e.dxf, "char_height", 2.0) if t == "MTEXT" \
-            else getattr(e.dxf, "height", 2.0)
-        attribs["insert"] = (e.dxf.insert.x + dx, e.dxf.insert.y + dy)
+        h = getattr(e.dxf, "char_height", 2.0) if t == "MTEXT" else getattr(e.dxf, "height", 2.0)
+        attribs["char_height"] = h * s
+        attribs["insert"] = tr(e.dxf.insert.x, e.dxf.insert.y)
         lay.add_mtext(txt, dxfattribs=attribs)
 
 
@@ -318,16 +387,18 @@ def _creer_sommaire(cible, gab, champs, plans, cart_insert, cfg):
         pts = [p for e in info["table"] for p in (_points_entite(e),)
                if p is not None and len(p)]
         tbbox = np.vstack(pts) if pts else np.array([[info["x0"], info["y0"]]])
+        ox, oy = float(tbbox[:, 0].min()), float(tbbox[:, 1].max())   # coin haut-gauche (modèle)
+        s = cfg.PLANS_SOMMAIRE_TABLEAU_ECHELLE                        # table à l'échelle (×2)
         coinx, coiny = cfg.PLANS_SOMMAIRE_TABLEAU_COIN
-        dx, dy = coinx - float(tbbox[:, 0].min()), coiny - float(tbbox[:, 1].max())
-        for e in info["table"]:                      # grille + en-têtes → espace papier
-            _copier_decale(e, lay, dx, dy)
+        for e in info["table"]:                      # grille + en-têtes → papier, à l'échelle
+            _copier_transforme(e, lay, ox, oy, s, coinx, coiny)
         lt = cfg.PLANS_LISTE_FOLIO_TAGS
         for j, (num, desig, ind) in enumerate(lignes):
-            px = info["x0"] + dx
-            py = info["y0"] - j * info["pas"] + dy
+            px = coinx + (info["x0"] - ox) * s
+            py = coiny + (info["y0"] - j * info["pas"] - oy) * s
             lay.add_blockref(cfg.PLANS_BLOC_LISTE_FOLIO, (px, py),
-                             dxfattribs={"xscale": info["echelle"], "yscale": info["echelle"]}
+                             dxfattribs={"xscale": info["echelle"] * s,
+                                         "yscale": info["echelle"] * s}
                              ).add_auto_attribs({lt["num"]: str(num), lt["designation"]: desig,
                                                  lt["indice"]: ind})
 
@@ -360,8 +431,9 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
 
     cible = ezdxf.new("R2010")
     cible.header["$INSUNITS"] = 4                   # millimètres
-    if cfg.PLANS_CALQUE_SCAN not in cible.layers:
-        cible.layers.add(cfg.PLANS_CALQUE_SCAN)
+    for calque in (cfg.PLANS_CALQUE_SCAN, cfg.PLANS_CALQUE_PLANS):
+        if calque not in cible.layers:
+            cible.layers.add(calque)               # PLANS déclaré, JAMAIS gelé globalement
     a_importer = [cfg.PLANS_BLOC_CADRE, cfg.PLANS_BLOC_CARTOUCHE_FOLIO]
     if pages_garde:
         a_importer += [cfg.PLANS_BLOC_CARTOUCHE_GARDE, cfg.PLANS_BLOC_HISTORIQUE,

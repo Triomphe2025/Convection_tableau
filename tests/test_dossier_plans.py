@@ -52,6 +52,7 @@ def _gabarit_fab(tmp_path):
     for tag, x in (("FOLIO", 505), ("DESIGNATION", 522), ("INDICE", 632)):
         m.add_mtext(tag, dxfattribs={"insert": (x, 476), "char_height": 2,
                                      "layer": "BYES_TABLEAU"})
+    m.add_line((500, 395), (600, 395), dxfattribs={"layer": "BYES_TABLEAU"})  # trait isolé
     for j, y in enumerate((468, 464, 460)):     # 3 lignes modèles (pas 4, échelle 0.5)
         m.add_blockref("Liste_Folio", (502, y), dxfattribs={"xscale": 0.5, "yscale": 0.5})
     pgdg = doc.layouts.new("PGDG")
@@ -138,6 +139,29 @@ def _plan_cadre_interrompu(tmp_path):
     m.add_line((40, 20), (40, 280))        # vertical long près du bord gauche
     m.add_line((360, 20), (360, 280))      # vertical long près du bord droit
     chemin = tmp_path / "cadre_morceaux.dxf"
+    doc.saveas(str(chemin))
+    return str(chemin)
+
+
+def _plan_amas(tmp_path, bloc_dense=False):
+    """Plan fabriqué : dessin dense + (selon `bloc_dense`) un trait de cadre fin isolé OU un
+    bloc dense (légende), séparés du dessin par un trou à droite."""
+    doc = ezdxf.new("R2010")
+    m = doc.modelspace()
+    m.add_line((100, 90), (100, 230))            # cadre de feuille (loin du trou), pour que le
+    m.add_line((460, 90), (460, 230))            # trait/bloc soit en plein champ, pas au bord
+    for y in range(120, 201, 2):                 # dessin central dense → zone ≈ x[120,300]
+        m.add_line((120, y), (300, y))
+    for x in range(120, 301, 2):
+        m.add_line((x, 120), (x, 200))
+    if bloc_dense:                               # bloc dense (légende) après un trou → gardé
+        for y in range(120, 201, 2):
+            m.add_line((360, y), (430, y))
+        for x in range(360, 431, 2):
+            m.add_line((x, 120), (x, 200))
+    else:                                        # trait de cadre fin isolé après un trou → retiré
+        m.add_line((360, 125), (360, 195))       # dans la hauteur du dessin (ne déborde pas)
+    chemin = tmp_path / ("amas_bloc.dxf" if bloc_dense else "amas_trait.dxf")
     doc.saveas(str(chemin))
     return str(chemin)
 
@@ -360,6 +384,22 @@ class TestDetecterZone:
         # le dessin central reste la zone
         assert zone[2] <= 295 and zone[3] <= 213
 
+    def test_amas_trait_isole_retire(self, tmp_path):
+        plan = _plan_amas(tmp_path, bloc_dense=False)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        # le trait fin isolé à droite (x=360), séparé par un trou, est hors de la zone et au rebut
+        assert zone[2] <= 310
+        assert any(e.dxftype() == "LINE" and _bornes(e)[0] > 350 for e in scan)
+
+    def test_amas_bloc_dense_garde(self, tmp_path):
+        plan = _plan_amas(tmp_path, bloc_dense=True)
+        zone, scan = dp.detecter_zone_utile(_entites(plan))
+        # un bloc dense (légende) séparé par un trou est GARDÉ dans la zone (non rogné)
+        assert zone[2] >= 395
+        # l'intérieur du bloc (x≈380) reste utile (non gelé)
+        assert not any(e.dxftype() == "LINE" and 375 < _bornes(e)[0] < 385
+                       and _bornes(e)[2] - _bornes(e)[0] < 5 for e in scan)
+
     def test_assembler_auto_detecte_sans_zones(self, tmp_path):
         # sans zones=, l'assemblage détecte la zone depuis le plan et gèle cadre + cartouche
         gab = _gabarit_fab(tmp_path)
@@ -469,6 +509,32 @@ class TestPagesGarde:
         for e in f1:
             if e.dxftype() == "VIEWPORT" and e.dxf.view_height:
                 assert "PLANS" in (e.frozen_layers or [])
+
+    def test_sommaire_trait_isole_retire(self, tmp_path):
+        gab = ezdxf.readfile(_gabarit_fab(tmp_path))
+        info = dp._lire_table_sommaire(gab, dp.Config)
+        for e in info["table"]:                      # rien sous le cadre (le trait isolé y=395)
+            p = dp._points_entite(e)
+            if p is not None and len(p) >= 2:
+                assert p[:, 1].max() >= 399
+
+    def test_sommaire_table_a_lechelle(self, tmp_path):
+        gab = ezdxf.readfile(_gabarit_fab(tmp_path))
+        info = dp._lire_table_sommaire(gab, dp.Config)
+        xg = [v for e in info["table"] for p in (dp._points_entite(e),)
+              if p is not None for v in p[:, 0]]
+        larg_gab = max(xg) - min(xg)
+        f1 = _assembler_garde(tmp_path).layouts.get("001")
+        xf = [v for e in f1 if e.dxf.layer == "BYES_TABLEAU"
+              for p in (dp._points_entite(e),) if p is not None for v in p[:, 0]]
+        larg_folio = max(xf) - min(xf)
+        # table du folio à l'échelle : au moins 90 % de (largeur gabarit × échelle)
+        assert larg_folio >= 0.9 * larg_gab * dp.Config.PLANS_SOMMAIRE_TABLEAU_ECHELLE
+
+    def test_calque_plans_declare_non_gele(self, tmp_path):
+        doc = _assembler_garde(tmp_path)
+        assert "PLANS" in doc.layers
+        assert not doc.layers.get("PLANS").is_frozen()
 
     def test_titre_document_sur_tous_les_folios(self, tmp_path):
         doc = _assembler_garde(tmp_path)
