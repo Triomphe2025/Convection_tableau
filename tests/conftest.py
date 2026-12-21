@@ -112,3 +112,70 @@ def _reglages_qt_isoles(tmp_path):
     reglages.configurer_pour_tests(tmp_path)
     yield
     reglages._fichier_test = ancien
+
+
+# ── Garde-fou anti-blocage de la suite ───────────────────────────────────────────────────────
+# Une boîte de dialogue MODALE (QMessageBox.information/question…, QFileDialog.getOpenFileName…)
+# attend un clic. En mode « offscreen », personne ne peut cliquer : le test reste bloqué pour
+# toujours et toute la suite se fige. Pendant les tests, ces fonctions lèvent donc une erreur
+# claire au lieu d'attendre. Un test qui veut vraiment passer par un dialogue le remplace
+# lui-même avec monkeypatch (son remplacement passe après celui-ci).
+# Ouvrir un fichier ou un dossier dans Windows (QDesktopServices.openUrl, os.startfile) est
+# neutralisé et noté, pour qu'un test ne lance jamais AutoCAD, Excel ou l'Explorateur.
+
+class DialogueModalPendantUnTest(RuntimeError):
+    """Un dialogue modal a été ouvert pendant un test sans être remplacé."""
+
+
+@pytest.fixture(autouse=True)
+def _aucun_dialogue_bloquant(monkeypatch):
+    try:
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+    except Exception:
+        yield []
+        return
+
+    def _refuser(classe, nom):
+        def _remplacant(*args, **kwargs):
+            titre = next((a for a in args if isinstance(a, str)), '')
+            raise DialogueModalPendantUnTest(
+                f"{classe}.{nom}(« {titre} ») ouvert pendant un test : il attendrait un clic "
+                "et bloquerait la suite. Remplace-le dans le test avec monkeypatch.")
+        return _remplacant
+
+    for nom in ('information', 'warning', 'critical', 'question', 'about'):
+        monkeypatch.setattr(QMessageBox, nom, _refuser('QMessageBox', nom))
+    for nom in ('getOpenFileName', 'getOpenFileNames', 'getSaveFileName',
+                'getExistingDirectory'):
+        monkeypatch.setattr(QFileDialog, nom, _refuser('QFileDialog', nom))
+
+    ouverts = []
+
+    def _ouvrir_url(url, *args, **kwargs):
+        ouverts.append(url)
+        return True
+
+    monkeypatch.setattr(QDesktopServices, 'openUrl', _ouvrir_url)
+    monkeypatch.setattr(os, 'startfile', lambda chemin, *a, **k: ouverts.append(chemin),
+                        raising=False)
+    yield ouverts
+
+
+# Filet de sécurité : si un test se bloque quand même (fil qui ne se termine pas, attente sans
+# fin), pytest-timeout l'arrête au bout de 5 minutes et affiche OÙ il était bloqué, au lieu de
+# figer la suite. Installation : pip install pytest-timeout. Un test peut demander plus avec
+# @pytest.mark.timeout(N).
+def pytest_collection_modifyitems(config, items):
+    if not config.pluginmanager.hasplugin('timeout'):
+        return
+    for item in items:
+        if item.get_closest_marker('timeout') is None:
+            item.add_marker(pytest.mark.timeout(300))
+
+
+def pytest_report_header(config):
+    if not config.pluginmanager.hasplugin('timeout'):
+        return ("pytest-timeout absent : un test bloqué figera la suite "
+                "(installe-le : pip install pytest-timeout)")
+    return None

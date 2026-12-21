@@ -6,3 +6,4 @@
 # PySide6 6.12.0 : roue officielle abi3 (cp310-abi3-win_amd64), compatible Python 3.14.
 PySide6==6.12.0
 pytest-qt==4.5.0
+pytest-timeout==2.4.0   # filet anti-blocage : un test figé est arrêté à 300 s avec sa pile
