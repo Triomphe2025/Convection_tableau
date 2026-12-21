@@ -95,10 +95,41 @@ def test_modifier_un_type_ouvre_les_types_sur_ce_type(fenetre):
     assert fenetre.page_types._nom_courant == "REPARTITEUR"
 
 
-def test_lancer_des_plans_ouvre_l_ecran_d_attente_avec_la_serie(fenetre, tmp_path):
+def test_lancer_des_plans_ouvre_l_ecran_d_attente_avec_la_serie(qtbot, tmp_path):
+    # Lancer exige désormais un gabarit (2c) : on isole les réglages, on en fournit un (fichier
+    # présent), et on injecte un service factice pour ne pas lancer le vrai pipeline CAD sur un
+    # faux fichier. On vérifie que « Lancer » ouvre l'écran d'attente avec la série posée.
     from pathlib import Path
+
+    from trios_qt import reglages
+    reglages.configurer_pour_tests(tmp_path)
+    gabarit = tmp_path / "gabarit.dxf"
+    gabarit.write_text("0\nEOF\n", encoding="utf-8")
+    reglages.ecrire_gabarit(str(gabarit))
+    creer_application([])
+    theme.appliquer_theme(creer_application([]))
+    animations.definir_reduction(True)
+
+    class _FauxService:
+        def __init__(self, *a, **k):
+            self.arrete = False
+
+        def definir_dossier(self, *a, **k):
+            pass
+
+        def demarrer(self):
+            pass
+
+        def arreter(self):
+            self.arrete = True
+
+    f = FenetrePrincipale(points_a_relire=12,
+                          fabrique_service_plans=lambda t, p, e: _FauxService())
+    qtbot.addWidget(f)
     plan = tmp_path / "P1.pdf"
-    fenetre.page_plans.lancer_demande.emit([(Path(plan), tmp_path)], {"max_samples": 180})
-    assert fenetre.ecran_courant() == "attente_plan"
-    assert "P1.pdf" in fenetre.page_attente_plan.cartes_serie   # la série est posée
-    fenetre._arreter_plans()                                     # on arrête le fil de suite
+    f.page_plans.lancer_demande.emit([(Path(plan), tmp_path)], {"max_samples": 180})
+    assert f.ecran_courant() == "attente_plan"
+    assert "P1.pdf" in f.page_attente_plan.cartes_serie   # la série est posée
+    f._arreter_plans()                                     # on arrête le fil de suite
+    reglages.configurer_pour_tests(None)
+    animations.reinitialiser()

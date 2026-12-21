@@ -18,6 +18,7 @@ _CLE_MODE_LOT_DEFAUT = "lecture/mode_lot_defaut"
 _CLE_RELIRE_CACHE = "lecture/relire_cache"
 _CLE_MODE_EXPERT = "affichage/mode_expert"
 _CLE_GABARIT = "plans/gabarit"
+_CLE_DERNIER_DOSSIER = "plans/dernier_dossier"
 # _CLE_API : ancien emplacement (clair), lu puis migré, jamais réécrit.
 # _CLE_API_PROTEGEE : blob DPAPI base64 (jamais la clé en clair).
 _CLE_API = "ocr/cle_api"
@@ -55,6 +56,15 @@ def lire_gabarit():
 
 def ecrire_gabarit(chemin):
     _settings().setValue(_CLE_GABARIT, chemin or "")
+
+
+def lire_dernier_dossier():
+    """Chemin du dernier dossier de plans produit (pour préremplir la carte « Dossier »)."""
+    return _settings().value(_CLE_DERNIER_DOSSIER, "", type=str)
+
+
+def ecrire_dernier_dossier(chemin):
+    _settings().setValue(_CLE_DERNIER_DOSSIER, chemin or "")
 
 
 def lire_profil_defaut():

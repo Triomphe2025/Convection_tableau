@@ -10,7 +10,7 @@ par trios_qt/verif_cle (appel minimal, 0 jeton) dans un fil ; la clé n'est jama
 """
 from PySide6.QtCore import Qt, QThreadPool, QRunnable, QObject, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+    QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
     QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -80,8 +80,35 @@ class PageReglages(QWidget):
         grille.setColumnStretch(0, 1)
         grille.setColumnStretch(1, 1)
         colonne.addLayout(grille)
+        colonne.addWidget(self._carte_plans())
         colonne.addWidget(self._carte_expert())
         colonne.addStretch(1)
+
+    def _carte_plans(self) -> QWidget:
+        cadre, v = self._carte("Plans")
+        v.addWidget(QLabel("Gabarit des dossiers (DXF)", cadre))
+        ligne = QHBoxLayout()
+        self.champ_gabarit = QLineEdit(cadre)
+        self.champ_gabarit.setText(reglages.lire_gabarit())
+        self.champ_gabarit.setPlaceholderText("Choisis un gabarit DXF…")
+        self.champ_gabarit.editingFinished.connect(
+            lambda: reglages.ecrire_gabarit(self.champ_gabarit.text()))
+        ligne.addWidget(self.champ_gabarit, 1)
+        bouton = QPushButton("Parcourir…", cadre)
+        bouton.setObjectName("action_secondaire")
+        bouton.clicked.connect(self._choisir_gabarit)
+        ligne.addWidget(bouton, 0)
+        v.addLayout(ligne)
+        v.addWidget(self._sous_texte("Modèle de cartouche et de présentations du dossier de "
+                                     "plans ; gardé dans tes réglages.", cadre))
+        return cadre
+
+    def _choisir_gabarit(self) -> None:
+        chemin, _ = QFileDialog.getOpenFileName(self, "Choisir le gabarit", "",
+                                                "Gabarit DXF (*.dxf)")
+        if chemin:
+            self.champ_gabarit.setText(chemin)
+            reglages.ecrire_gabarit(chemin)
 
     def _carte(self, titre) -> tuple:
         cadre = QFrame(self)

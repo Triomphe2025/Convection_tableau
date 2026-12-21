@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QPushButton, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from trios_qt import plans, reglages, theme
@@ -34,39 +34,60 @@ class PagePlans(QWidget):
         self.setAcceptDrops(True)          # glisser-déposer de plans sur l'écran (R7)
         self._construire()
         self._maj_etat_vide()
+        self._preremplir_dossier()
+
+    def _preremplir_dossier(self) -> None:
+        """Préremplit la carte « Dossier » avec les valeurs du dernier dossier produit."""
+        dernier = reglages.lire_dernier_dossier()
+        if dernier and Path(dernier).exists():
+            from cad import dossier_plans as dp
+            self.carte_dossier.remplir(dp.reprendre_dossier(dernier))
 
     def _construire(self) -> None:
-        colonne = QVBoxLayout(self)
+        exterieur = QVBoxLayout(self)
+        exterieur.setContentsMargins(0, 0, 0, 0)
+        exterieur.setSpacing(0)
+        # La page défile si la fenêtre est trop courte : les champs gardent leur hauteur normale.
+        defilement = QScrollArea(self)
+        defilement.setObjectName("plans_defilement")
+        defilement.setWidgetResizable(True)
+        defilement.setFrameShape(QFrame.Shape.NoFrame)
+        contenu = QWidget()
+        contenu.setObjectName("plans_contenu")
+        colonne = QVBoxLayout(contenu)
         colonne.setContentsMargins(28, 24, 28, 20)
         colonne.setSpacing(14)
-        titre = QLabel("Plans → DXF", self)
+        titre = QLabel("Plans → DXF", contenu)
         titre.setObjectName("titre_ecran")
         colonne.addWidget(titre)
         sous = QLabel("Vectorise des plans scannés en DXF AutoCAD. Ajoute une série, choisis la "
-                      "finesse, puis lance.", self)
+                      "finesse, puis lance.", contenu)
         sous.setObjectName("sous_titre_ecran")
         sous.setWordWrap(True)
         colonne.addWidget(sous)
 
         # Zone de dépôt (état vide) ET liste (dès qu'un plan est ajouté) occupent la même place.
         self.zone_depot = self._zone_depot()
-        colonne.addWidget(self.zone_depot, 1)
-        self.liste = QListWidget(self)
+        colonne.addWidget(self.zone_depot)
+        self.liste = QListWidget(contenu)
         self.liste.setObjectName("relecture_liste")
-        colonne.addWidget(self.liste, 1)
-        ajouter = QPushButton("Ajouter des plans…", self)
+        self.liste.setMinimumHeight(120)
+        colonne.addWidget(self.liste)
+        ajouter = QPushButton("Ajouter des plans…", contenu)
         ajouter.setObjectName("action_secondaire")
         ajouter.clicked.connect(self._ajouter)
         colonne.addWidget(ajouter, 0, Qt.AlignmentFlag.AlignLeft)
 
         colonne.addWidget(self._carte_finesse())
-        self.carte_dossier = CarteDossier(reglages.lire_gabarit(), 0, self)
+        self.carte_dossier = CarteDossier(reglages.lire_gabarit(), 0, contenu)
         colonne.addWidget(self.carte_dossier)
-        self.bouton_lancer = QPushButton("Lancer la vectorisation", self)
+        self.bouton_lancer = QPushButton("Lancer la vectorisation", contenu)
         self.bouton_lancer.setObjectName("action_principale")
         self.bouton_lancer.clicked.connect(self._lancer)
         colonne.addWidget(self.bouton_lancer, 0, Qt.AlignmentFlag.AlignLeft)
         colonne.addStretch(1)
+        defilement.setWidget(contenu)
+        exterieur.addWidget(defilement)
 
     def _carte_finesse(self) -> QWidget:
         cadre = QFrame(self)

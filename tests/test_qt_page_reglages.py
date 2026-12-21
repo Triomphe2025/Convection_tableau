@@ -51,14 +51,18 @@ def _fab_reseau(cle):
 
 @pytest.fixture
 def page(qtbot, tmp_path):
+    from config import Config
     reglages.configurer_pour_tests(tmp_path)
+    cle_avant = getattr(Config, "CLAUDE_API_KEY", "")   # évaluer une clé pose cet attribut global
     creer_application([])
 
     def _fabrique():
         p = PageReglages()
         qtbot.addWidget(p)
         return p
-    return _fabrique
+    yield _fabrique
+    Config.CLAUDE_API_KEY = cle_avant                   # isolation : pas de fuite entre tests
+    reglages.configurer_pour_tests(None)
 
 
 class TestReglagesAgissent:

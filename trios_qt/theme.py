@@ -646,6 +646,11 @@ QComboBox QAbstractItemView {{
     selection-background-color: {c['sureleve']};
     outline: none;
 }}
+QScrollArea#plans_defilement, QScrollArea#plans_defilement > QWidget > QWidget,
+#plans_contenu {{
+    background: transparent;
+    border: none;
+}}
 QPlainTextEdit, QTextEdit {{
     background-color: {c['fond']};
     color: {c['texte']};

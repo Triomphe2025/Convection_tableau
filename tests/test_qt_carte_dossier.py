@@ -9,8 +9,12 @@ import pytest
 pytest.importorskip("PySide6")
 ezdxf = pytest.importorskip("ezdxf")
 
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from trios_qt import reglages, theme  # noqa: E402
 from trios_qt.application import creer_application  # noqa: E402
 from trios_qt.carte_dossier import CarteDossier  # noqa: E402
+from trios_qt.fenetre import FenetrePrincipale  # noqa: E402
 
 
 def _gabarit_133(tmp_path):
@@ -63,3 +67,40 @@ def test_definir_nb_plans(carte):
     c = carte(nb_plans=1)
     c.definir_nb_plans(3)
     assert len(c._folios_rows) == 3
+
+
+def test_reglages_gabarit_persiste(qtbot, tmp_path):
+    reglages.configurer_pour_tests(tmp_path)
+    creer_application([])
+    from trios_qt.page_reglages import PageReglages
+    pr = PageReglages()
+    qtbot.addWidget(pr)
+    assert hasattr(pr, "champ_gabarit")
+    pr.champ_gabarit.setText(str(tmp_path / "g.dxf"))
+    pr.champ_gabarit.editingFinished.emit()
+    assert reglages.lire_gabarit() == str(tmp_path / "g.dxf")
+    reglages.configurer_pour_tests(None)
+
+
+def test_champs_lisibles_dans_la_fenetre(qtbot, tmp_path):
+    # Dans la fenêtre principale, chaque champ de la carte a au moins la hauteur d'un champ de
+    # Réglages (sinon le texte est coupé) ; la carte défile si la fenêtre est petite.
+    reglages.configurer_pour_tests(tmp_path)
+    app = creer_application([])
+    theme.appliquer_theme(app)
+    f = FenetrePrincipale()
+    qtbot.addWidget(f)
+    f.setFixedSize(1200, 760)       # fenêtre volontairement courte
+    f.show()
+    qtbot.waitExposed(f)
+    f.aller_a("reglages")
+    QApplication.processEvents()
+    h_ref = f.page_reglages.champ_cle.height()
+    f.aller_a("plans")
+    QApplication.processEvents()
+    QApplication.processEvents()
+    carte = f.page_plans.carte_dossier
+    champs = list(carte._editeurs_133.values()) + [carte.champ_titre,
+                                                   carte.champ_indice_garde]
+    for e in champs:
+        assert e.height() >= h_ref

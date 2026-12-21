@@ -93,6 +93,8 @@ class FenetrePrincipale(QWidget):
         self._relecture_courante = None
         self._excel_courant = None
         self._taches_image = []              # fils de régénération d'images (références gardées)
+        self._avertissements = []            # QMessageBox non modaux (références gardées)
+        self._dernier_avertissement = None   # (titre, texte) du dernier — repère de test
         self.setObjectName("fenetre")  # cible QSS du fond général (pas tous les QWidget)
         self.setWindowTitle(TITRE_FENETRE)
         self.resize(1360, 900)
@@ -344,13 +346,49 @@ class FenetrePrincipale(QWidget):
 
     def _lancer_plans(self, travaux, params) -> None:
         from pathlib import Path
+
+        from trios_qt import reglages
+        gabarit = reglages.lire_gabarit()
+        if not gabarit or not Path(gabarit).exists():
+            # Avertissement NON modal : un QMessageBox.exec() figerait le fil d'interface tant que
+            # personne ne clique (gel des tests pilotés par signal et de l'appli si l'appel vient
+            # d'un flux automatique).
+            self._avertir(
+                "Gabarit manquant",
+                "Choisis d'abord un gabarit de dossier dans Réglages > Plans "
+                "pour produire le dossier (page de garde et liste des folios).")
+            return
+        champs = self.page_plans.carte_dossier.champs()
+        sortie = Path(travaux[0][1]) / "dossier_plans.dxf"
+
         self.page_attente_plan.definir_serie([Path(s).name for s, _ in travaux])
         pont = _PontEvenements()
         pont.recu.connect(self.page_attente_plan.sur_evenement, Qt.ConnectionType.QueuedConnection)
+        pont.recu.connect(self._sur_evenement_plan, Qt.ConnectionType.QueuedConnection)
         self._ponts.append(pont)
         self._service_plans = self._fabrique_service_plans(travaux, params, pont.recu.emit)
+        if hasattr(self._service_plans, "definir_dossier"):
+            self._service_plans.definir_dossier(champs, gabarit, str(sortie))
         self.aller_a("attente_plan")
         self._service_plans.demarrer()
+
+    def _avertir(self, titre: str, texte: str):
+        # NON modal (.show(), pas .exec()) : n'attend aucun clic, donc ne fige jamais le fil
+        # d'interface. Référence gardée (sinon ramassé aussitôt) et repère (titre, texte) pour les
+        # tests, qui pilotent par signal et ne peuvent pas cliquer un modal.
+        from PySide6.QtWidgets import QMessageBox
+        boite = QMessageBox(QMessageBox.Icon.Information, titre, texte, parent=self)
+        boite.setModal(False)
+        boite.show()
+        self._avertissements.append(boite)
+        self._dernier_avertissement = (titre, texte)
+        return boite
+
+    def _sur_evenement_plan(self, e) -> None:
+        # Mémorise le dernier dossier produit → la carte « Dossier » se prérempli au démarrage.
+        if e.get("type") == "dossier_fini" and e.get("dxf"):
+            from trios_qt import reglages
+            reglages.ecrire_dernier_dossier(e["dxf"])
 
     def _fabrique_plans_reelle(self, travaux, params, on_evenement):
         from trios_qt.service_plans import ServicePlans

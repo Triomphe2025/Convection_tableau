@@ -14,16 +14,28 @@ from trios_qt import plans
 class ServicePlans:
     """Convertit une série de plans en DXF dans un fil ; émet des événements (dict) par étape."""
 
-    def __init__(self, travaux, params, convertir_fn=None, on_evenement=None, repere_fn=None):
+    def __init__(self, travaux, params, convertir_fn=None, on_evenement=None, repere_fn=None,
+                 assembler_fn=None):
         self._travaux = list(travaux)          # [(source: Path, dossier_sortie: Path), …]
         self._params = dict(params or {})
         self._convertir = convertir_fn or _convertir_reel
         self._on_evenement = on_evenement or (lambda e: None)
         self._repere = repere_fn or _repere_reel
+        self._assembler = assembler_fn or _assembler_reel
+        self._champs = None                    # carte « Dossier » (défini par definir_dossier)
+        self._gabarit = None
+        self._sortie = None
         self._pause = threading.Event()
         self._pause.set()                      # SET = en marche ; CLEAR = en pause
         self._arret = threading.Event()
         self._thread = None
+
+    def definir_dossier(self, champs, gabarit, sortie) -> None:
+        """Après la vectorisation, assemble un dossier (PGDG + folios) avec ces valeurs de carte,
+        ce gabarit et ce chemin de sortie. Sans gabarit : vectorisation seule."""
+        self._champs = champs
+        self._gabarit = gabarit
+        self._sortie = sortie
 
     # ── Pilotage ──────────────────────────────────────────────────────
     def demarrer(self) -> None:
@@ -52,6 +64,7 @@ class ServicePlans:
     # ── Exécution (appelable directement par les tests, sans fil) ──────
     def executer(self) -> None:
         total = len(self._travaux)
+        dxfs = []
         for i, (source, dossier) in enumerate(self._travaux):
             if self._arret.is_set():
                 self._emettre({"type": "arrete"})
@@ -60,8 +73,22 @@ class ServicePlans:
             if self._arret.is_set():
                 self._emettre({"type": "arrete"})
                 return
-            self._convertir_un(i, total, Path(source), Path(dossier))
+            dxf = self._convertir_un(i, total, Path(source), Path(dossier))
+            if dxf:
+                dxfs.append(dxf)
+        self._assembler_dossier(dxfs)
         self._emettre({"type": "fini"})
+
+    def _assembler_dossier(self, dxfs) -> None:
+        # Assemble le dossier (PGDG + folios) des plans vectorisés ; ne lève jamais vers l'UI.
+        if not (self._champs and self._gabarit and self._sortie and dxfs):
+            return
+        try:
+            chemin = self._assembler(dxfs, self._gabarit, self._champs, self._sortie)
+        except Exception as exc:
+            self._emettre({"type": "erreur", "nom": "dossier", "message": str(exc)})
+            return
+        self._emettre({"type": "dossier_fini", "dxf": str(chemin)})
 
     def _convertir_un(self, index, total, source, dossier) -> None:
         debut = {"type": "plan_debut", "index": index, "total": total, "nom": source.name}
@@ -94,9 +121,10 @@ class ServicePlans:
         except Exception as exc:               # jamais propagé à l'UI
             self._emettre({"type": "erreur", "index": index, "nom": source.name,
                            "message": str(exc)})
-            return
+            return None
         self._emettre({"type": "plan_fini", "index": index, "nom": source.name,
                        "dxf": str(dxf), "compteurs": dict(compteurs)})
+        return str(dxf)
 
     # Couleur BGR de la couche d'aperçu par étape interne (teinte posée sur le scan).
     _COULEURS_APERCU = {
@@ -165,3 +193,8 @@ def _convertir_reel(source, dossier, params, on_step_start, on_step_done, on_ent
 def _repere_reel(source):
     from cad import repere_scan
     return repere_scan(source)
+
+
+def _assembler_reel(dxfs, gabarit, champs, sortie):
+    from cad import dossier_plans
+    return dossier_plans.assembler_dossier(dxfs, gabarit, champs, sortie, pages_garde=True)

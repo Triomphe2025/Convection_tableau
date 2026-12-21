@@ -239,6 +239,8 @@ class PageAttentePlan(QWidget):
         elif type_ == "plan_fini":
             self._dernier_dxf = e.get("dxf") or self._dernier_dxf
             self._marquer_serie(e["nom"], "✓ DXF écrit")
+        elif type_ == "dossier_fini":
+            self._dernier_dxf = e.get("dxf") or self._dernier_dxf   # « Ouvrir le DXF »
         elif type_ == "fini":
             self._etat_fin(arrete=False)
         elif type_ == "arrete":
