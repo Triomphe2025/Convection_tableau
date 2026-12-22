@@ -1,10 +1,22 @@
 """Façade du pipeline CAD — appelée par interface.py."""
+import json
 from pathlib import Path
 from typing import Callable, Optional
 
 from .source_detector import detect_source_mode, count_pages
 from .vector_pdf_extractor import extract_vector_pdf
 from .dxf_writer import write_dxf
+
+
+def _ecrire_json_textes(doc_cad, output_path):
+    """Écrit <stem>_textes_a_relire.json à côté du DXF si des textes sont à relire, sinon None."""
+    entrees = (getattr(doc_cad, 'metadata', {}) or {}).get('textes_a_relire') or []
+    if not entrees:
+        return None
+    out = Path(output_path)
+    chemin = out.with_name(out.stem + "_textes_a_relire.json")
+    chemin.write_text(json.dumps(entrees, ensure_ascii=False, indent=2), encoding="utf-8")
+    return chemin
 
 
 def _compute_dxf_stats(doc_cad) -> dict:
@@ -164,6 +176,7 @@ def convert_to_dxf(
                     params=params,
                     on_entities=on_entities,
                     on_apercu=on_apercu,
+                    dossier_textes=output_dir / (source_path.stem + "_zones_texte"),
                 )
             except Exception as _vec_err:
                 _log(f"⚠ Vectorizer échoué ({type(_vec_err).__name__}: {_vec_err})")
@@ -203,6 +216,10 @@ def convert_to_dxf(
         write_dxf(doc_cad, _tmp)
         _log(f"  ⚠ Accès refusé sur le dossier cible — fichier écrit dans : {_tmp}")
         output_path = _tmp
+
+    _json_relire = _ecrire_json_textes(doc_cad, output_path)
+    if _json_relire is not None:
+        _log(f"  ℹ Textes à relire : {_json_relire.name}")
 
     _dxf_stats = _compute_dxf_stats(doc_cad)
     _log(f"  Calques : CABLES={_dxf_stats['CABLES']} | "

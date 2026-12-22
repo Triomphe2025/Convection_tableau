@@ -693,6 +693,12 @@ def _reduire_pour_apercu(img, max_px):
     return img
 
 
+def _image_ocr_depuis_masque(text_mask):
+    """Image claire avec le texte en noir (pour l'OCR), à partir du masque de texte isolé."""
+    m = np.asarray(text_mask)
+    return np.where(m > 0, 0, 255).astype(np.uint8)
+
+
 def vectorize(
     source_path: Path,
     page_indices: Optional[list] = None,
@@ -702,6 +708,7 @@ def vectorize(
     params: Optional[dict] = None,
     on_entities: Optional[Callable] = None,
     on_apercu: Optional[Callable] = None,
+    dossier_textes: Optional[Path] = None,
 ) -> CadDocument:
     """
     Vectorise un fichier image (TIF/PNG/JPG/BMP) ou un PDF raster en CadDocument.
@@ -959,11 +966,25 @@ def vectorize(
     if n_removed:
         _log(f"  Déduplication Shapely : {n_removed} entités dupliquées supprimées")
 
-    # Diagnostic Preuve n°1 : texte segmenté mais pipeline Potrace non implémenté
+    # ── Étape 6bis : OCR des textes isolés → entités TEXT éditables (calque TEXTE) ─────
+    # text_mask isole déjà le texte de la géométrie : aucun de ces pixels n'est vectorisé en
+    # trait (la géométrie ne vient que de line_mask), donc pas de traits parasites sur GEOMETRIE.
+    from config import Config as _Config
     n_text_px = int(text_mask.sum())
+    textes_a_relire = []
+    if getattr(_Config, 'PLANS_OCR_ACTIF', True) and n_text_px > 0:
+        try:
+            from . import ocr_plan
+            img_ocr = _image_ocr_depuis_masque(text_mask)
+            ents_txt, textes_a_relire = ocr_plan.entites_texte(
+                text_mask, img_ocr, 25.4 / scale, _h_px,
+                dossier_relire=dossier_textes, nom=source_path.stem)
+            entities.extend(ents_txt)
+            _log(f"  OCR textes : {len(ents_txt)} entités TEXTE,"
+                 f" {len(textes_a_relire)} à relire")
+        except Exception as e:
+            _log(f"  ⚠ OCR des textes échoué ({e})")
     del text_mask
-    if n_text_px > 0:
-        _log(f"  ℹ {n_text_px} px texte isolés — non exportés (pipeline Potrace non disponible)")
 
     n_geom_ent = sum(1 for e in entities if e.layer == 'GEOMETRIE')
     n_text_ent = sum(1 for e in entities if e.layer == 'TEXTE')
@@ -980,6 +1001,7 @@ def vectorize(
         entities=entities,
     )
     doc = CadDocument(source_path=source_path, pages=[page])
+    doc.metadata['textes_a_relire'] = textes_a_relire
     _log(
         f"  Document CAD : {len(entities)} entités"
         f" sur {page.width:.0f}×{page.height:.0f} mm"

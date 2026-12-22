@@ -27,8 +27,8 @@ MODULES_PROJET = [
     'positions_scan', 'recuperer_image', 'resume_termine',
     'relecture_scan', 'template', 'verificateur', 'word_table_importer',
     'cad', 'cad.block_builder', 'cad.curve_fitter', 'cad.dxf_writer', 'cad.models',
-    'cad.raster_tif_extractor', 'cad.segment_merger', 'cad.service', 'cad.source_detector',
-    'cad.vector_pdf_extractor', 'cad.vectorizer',
+    'cad.ocr_plan', 'cad.raster_tif_extractor', 'cad.segment_merger', 'cad.service',
+    'cad.source_detector', 'cad.vector_pdf_extractor', 'cad.vectorizer',
 ]
 
 a = Analysis(
