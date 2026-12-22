@@ -1039,6 +1039,28 @@ class Config:
     # est ajusté pour que le tracé reste aligné. N'affecte jamais la vectorisation ni le DXF.
     CAD_APERCU_MAX_PX: int = 4000
 
+    # ── OCR des textes de plan (étape 3) : zones de texte → MTEXT éditables ──────
+    # Les petits composants écartés de la géométrie sont regroupés en mots/lignes, lus par
+    # Tesseract sur l'image redressée, et posés en TEXT sur le calque TEXTE (cad/ocr_plan.py).
+    PLANS_OCR_ACTIF: bool = True                  # False = comportement d'avant (texte jeté)
+    PLANS_OCR_CALQUE: str = "TEXTE"               # calque AutoCAD des textes lus
+    PLANS_OCR_PSM: int = 7                         # Tesseract : 7 = une ligne de texte
+    PLANS_OCR_DILATE_MM: float = 2.0              # fusion horizontale des lettres en mots (mm)
+    PLANS_OCR_HAUTEUR_MIN_MM: float = 1.2        # zone plus basse ignorée (bruit)
+    PLANS_OCR_HAUTEUR_MAX_MM: float = 14.0       # zone plus haute = pas du texte (géométrie)
+    PLANS_OCR_RATIO_VERTICAL: float = 1.6        # hauteur/largeur au-delà = texte vertical (90°)
+    PLANS_OCR_MARGE_PX: int = 3                   # marge autour de la zone rognée pour Tesseract
+    PLANS_OCR_SEUIL_CONFIANCE: float = 60.0      # en dessous → texte gardé mais listé « à relire »
+    # Motifs connus (aide à la lecture et au tri) : PM/PR cotés, numéros, câbles, repères.
+    PLANS_OCR_MOTIFS: tuple = (
+        r"PM\s*\d+(?:[.,]\d+)?",
+        r"PR\s*\d+(?:[.,]\d+)?",
+        r"\d+x\d+(?:[.,]\d+)?\s*K\d+",
+        r"\d{2,}-[A-Z]{2,}-[A-Z]{2,}-\d+-\d+",
+        r"\d+\s*PL",
+        r"\d{3}",
+    )
+
     # ========================================
     # 📁 DOSSIER DE PLANS (étape 2 — mise en dossier depuis un gabarit)
     # ========================================
