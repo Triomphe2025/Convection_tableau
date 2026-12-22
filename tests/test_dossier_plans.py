@@ -564,6 +564,54 @@ class TestPagesGarde:
                     and e.dxf.name == "Liste_Folio"]
 
 
+def _plan_grand(tmp_path, nom, x0):
+    # Plan nettement plus large → impose une échelle de remplissage plus petite que _plan_fab.
+    doc = ezdxf.new("R2010")
+    m = doc.modelspace()
+    m.add_line((x0, 0), (x0 + 1500, 0))
+    m.add_line((x0, 0), (x0, 400))
+    chemin = tmp_path / nom
+    doc.saveas(str(chemin))
+    return str(chemin)
+
+
+class TestEchelleCommune:
+    """Retouche : tous les folios partagent la même échelle (la plus petite qui fait tenir)."""
+
+    def test_meme_echelle_pour_tous_les_folios(self, tmp_path):
+        gab = _gabarit_fab(tmp_path)
+        plans = [_plan_fab(tmp_path, "p1.dxf", 0),            # petit → échelle large tout seul
+                 _plan_grand(tmp_path, "p2.dxf", 3000)]       # grand → impose l'échelle commune
+        sortie = tmp_path / "d.dxf"
+        dp.assembler_dossier(plans, gab, {"folios": [{"indice": "A"}, {"indice": "A"}]},
+                             str(sortie))
+        doc = ezdxf.readfile(str(sortie))
+        vp2 = next(e for e in doc.layouts.get("002") if e.dxftype() == "VIEWPORT"
+                   and e.dxf.view_height)
+        vp3 = next(e for e in doc.layouts.get("003") if e.dxftype() == "VIEWPORT"
+                   and e.dxf.view_height)
+        assert abs(e_echelle(vp2) - e_echelle(vp3)) < 1e-9     # même échelle sur tous les folios
+        # …et c'est la plus PETITE (celle du grand plan) : le petit plan seul tiendrait à > 1,0.
+        assert e_echelle(vp2) < 1.0
+
+
+class TestNomFichierDossier:
+    """Retouche : le dossier est nommé d'après la référence principale (sinon le défaut)."""
+
+    def test_depuis_la_reference(self):
+        assert dp.nom_fichier_dossier({"ref_principal": "P1B.C.PRE.ECL.204.037"}) \
+            == "P1B.C.PRE.ECL.204.037.dxf"
+
+    def test_reference_vide_defaut(self):
+        assert dp.nom_fichier_dossier({"ref_principal": ""}) == "dossier_plans.dxf"
+        assert dp.nom_fichier_dossier({}) == "dossier_plans.dxf"
+
+    def test_caracteres_interdits_assainis(self):
+        nom = dp.nom_fichier_dossier({"ref_principal": "A/B:C*D"})
+        assert nom.endswith(".dxf")
+        assert not any(c in nom for c in '<>:"/\\|?*')      # aucun caractère de chemin interdit
+
+
 class TestCompterFolios:
     """Nombre de folios numérotés d'un dossier produit (pour l'écran de fin, finition 2c-bis)."""
 

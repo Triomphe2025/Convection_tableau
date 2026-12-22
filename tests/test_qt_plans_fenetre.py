@@ -180,7 +180,9 @@ class TestDossierParLaFenetre:
         f.page_plans.bouton_lancer.click()
         qtbot.waitUntil(lambda: f.page_attente_plan.badge.text() == "Terminé", timeout=3000)
 
-        doc = ezdxf.readfile(str(tmp_path / "dossier_plans.dxf"))
+        # Retouche : le dossier est nommé d'après la référence principale de la carte.
+        attendu = tmp_path / "P1B.C.PRE.ECL.204.037.dxf"
+        doc = ezdxf.readfile(str(attendu))
         noms = [la.name for la in doc.layouts]
         assert {"PGDG", "001", "002", "003"} <= set(noms)
         c133 = {a.dxf.tag: a.dxf.text for e in doc.layouts.get("PGDG")
@@ -195,7 +197,7 @@ class TestDossierParLaFenetre:
         lf = [e for e in doc.layouts.get("001") if e.dxftype() == "INSERT"
               and e.dxf.name == "Liste_Folio"]
         assert len(lf) == 4                                    # garde + sommaire + 2 plans
-        assert reglages.lire_dernier_dossier() == str(tmp_path / "dossier_plans.dxf")
+        assert reglages.lire_dernier_dossier() == str(attendu)
 
     def test_ecran_fin_affiche_le_resume_dossier(self, _app, qtbot, tmp_path):
         # Finition 2c-bis : à la fin, « Dossier écrit : dossier_plans.dxf · N folios ».

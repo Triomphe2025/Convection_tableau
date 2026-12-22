@@ -462,12 +462,15 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
         blocs.append((nom_bloc, zone))
         largeur_max = max(largeur_max, zone[2] - zone[0])
 
+    # Échelle commune à tous les folios : la plus petite qui fait tenir chaque plan (sinon des
+    # folios voisins auraient des échelles différentes, illisible pour la lecture d'un dossier).
+    ech = echelle or min(_echelle_remplissage(z[2] - z[0], z[3] - z[1], vp_size[0], vp_size[1])
+                         for _, z in blocs)
     for i, (nom_bloc, zone) in enumerate(blocs):
         minx, miny, maxx, maxy = zone
         dx = i * (largeur_max + cfg.PLANS_ECART_PLANS)
         msp.add_blockref(nom_bloc, (dx, 0), dxfattribs={"layer": cfg.PLANS_CALQUE_PLANS})
 
-        ech = echelle or _echelle_remplissage(maxx - minx, maxy - miny, vp_size[0], vp_size[1])
         folio_str = cfg.PLANS_FOLIO_FORMAT.format(cfg.PLANS_FOLIO_DEPART + i)
         lay = cible.layouts.new(folio_str)
         lay.add_blockref(cfg.PLANS_BLOC_CADRE, (0, 0))
@@ -495,6 +498,16 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
 
     cible.saveas(str(sortie_path))
     return str(sortie_path)
+
+
+def nom_fichier_dossier(champs):
+    """Nom du fichier dossier d'après la référence principale de la carte (« P1B….dxf ») ;
+    « dossier_plans.dxf » si la référence est vide. Caractères de chemin interdits remplacés."""
+    ref = (champs.get("ref_principal") or "").strip()
+    if not ref:
+        return "dossier_plans.dxf"
+    assaini = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in ref)
+    return f"{assaini}.dxf"
 
 
 def compter_folios(dxf_path, cfg=None):

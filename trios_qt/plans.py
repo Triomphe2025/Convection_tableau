@@ -4,6 +4,8 @@ Niveaux de finesse (Rapide / Standard / Précis) → paramètres internes du pip
 que les réglages manuels ; « standard » = les défauts de Config), et regroupement des 7 étapes du
 vectoriseur en 5 étapes affichées (comme docs/maquettes/08_traitement_plan).
 """
+import re
+
 from config import Config
 
 NIVEAUX = ("rapide", "standard", "precis")
@@ -43,6 +45,18 @@ def texte_fin_dossier(dxf_nom, nb_folios) -> str:
         return f"Dossier écrit : {dxf_nom}"
     mot = "folio" if nb_folios == 1 else "folios"
     return f"Dossier écrit : {dxf_nom} · {nb_folios} {mot}"
+
+
+def etiquette_calques(plan_nom, n) -> str:
+    """Compte d'entités du plan AFFICHÉ (pas de la série) : « Plan 002 · N entités » (numéro tiré
+    du nom du plan), « <nom> · N entités » sans numéro, « N entités » sans plan."""
+    if not plan_nom:
+        return f"{n} entités"
+    import pathlib
+    stem = pathlib.Path(plan_nom).stem
+    m = re.search(r"(\d+)$", stem)
+    tete = f"Plan {m.group(1)}" if m else stem
+    return f"{tete} · {n} entités"
 
 
 def hauteur_liste(nb, hauteur_ligne, cadre=6, min_visible=1, max_visible=8) -> int:

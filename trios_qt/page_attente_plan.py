@@ -32,6 +32,7 @@ class PageAttentePlan(QWidget):
         self.etapes = {}                 # libellé affiché -> QLabel du stepper
         self.etape_active = None
         self.compteurs_calque = {}       # calque -> nombre d'entités (cumulé)
+        self._plan_courant = None        # plan affiché (le compte de calques est le sien)
         self.etiquettes_calque = {}      # calque -> QLabel du compteur
         self.cartes_serie = {}           # nom de plan -> (carte, QLabel d'état)
         # Repère du scan affiché : les entités arrivent en mm (= pixels × scale) ; on les ramène
@@ -257,6 +258,7 @@ class PageAttentePlan(QWidget):
 
     def _plan_debut(self, e) -> None:
         self.titre.setText(e["nom"])
+        self._plan_courant = e["nom"]
         self.badge.setText("En cours")
         self.compteurs_calque = {}
         self._rafraichir_calques()
@@ -386,7 +388,8 @@ class PageAttentePlan(QWidget):
             cadre.setLayout(ligne)
             self._calques_boite.addWidget(cadre)
             self.etiquettes_calque[calque] = compte
-        self.total_entites.setText(f"{sum(self.compteurs_calque.values())} entités")
+        self.total_entites.setText(
+            plans.etiquette_calques(self._plan_courant, sum(self.compteurs_calque.values())))
 
     def _marquer_serie(self, nom, texte) -> None:
         if nom in self.cartes_serie:

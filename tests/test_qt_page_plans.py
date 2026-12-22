@@ -97,6 +97,19 @@ class TestHauteurListePure:
         assert plans.hauteur_liste(2, 20) < plans.hauteur_liste(6, 20)
 
 
+class TestEtiquetteCalques:
+    """Retouche : le compte d'entités est celui du plan affiché (« Plan 002 · N entités »)."""
+
+    def test_numero_de_plan_depuis_le_nom(self):
+        assert plans.etiquette_calques("P1B-C-204-037-002.tif", 933) == "Plan 002 · 933 entités"
+
+    def test_sans_numero_garde_le_nom(self):
+        assert plans.etiquette_calques("croquis.tif", 5) == "croquis · 5 entités"
+
+    def test_sans_plan(self):
+        assert plans.etiquette_calques("", 0) == "0 entités"
+
+
 class TestHauteurListeFenetre:
     """La liste ne s'étire plus (plus de grand vide avant « Ajouter des plans… »)."""
 

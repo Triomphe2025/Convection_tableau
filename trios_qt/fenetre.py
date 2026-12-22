@@ -358,8 +358,9 @@ class FenetrePrincipale(QWidget):
                 "Choisis d'abord un gabarit de dossier dans Réglages > Plans "
                 "pour produire le dossier (page de garde et liste des folios).")
             return
+        from cad import dossier_plans
         champs = self.page_plans.carte_dossier.champs()
-        sortie = Path(travaux[0][1]) / "dossier_plans.dxf"
+        sortie = Path(travaux[0][1]) / dossier_plans.nom_fichier_dossier(champs)
 
         self.page_attente_plan.definir_serie([Path(s).name for s, _ in travaux])
         pont = _PontEvenements()

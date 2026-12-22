@@ -49,6 +49,16 @@ class TestEvenements:
         assert p.compteurs_calque == {"GEOMETRIE": 2, "TEXTE": 1}
         assert p.total_entites.text() == "3 entités"
 
+    def test_compte_rattache_au_plan_affiche(self, page):
+        # Retouche : le compte est celui du plan affiché, pas de la série (« Plan 002 · … »).
+        p = page()
+        p.definir_serie(["P1B-C-204-037-002.tif"])
+        p.sur_evenement({"type": "plan_debut", "nom": "P1B-C-204-037-002.tif",
+                         "index": 0, "total": 1})
+        p.sur_evenement({"type": "entites", "paquet": [("GEOMETRIE", [(0, 0)]),
+                                                       ("GEOMETRIE", [(1, 1)])]})
+        assert p.total_entites.text() == "Plan 002 · 2 entités"
+
     def test_plan_fini_marque_la_serie(self, page):
         p = page()
         p.definir_serie(["a.pdf"])
