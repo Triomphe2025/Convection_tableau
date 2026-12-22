@@ -197,6 +197,15 @@ class TestDossierParLaFenetre:
         assert len(lf) == 4                                    # garde + sommaire + 2 plans
         assert reglages.lire_dernier_dossier() == str(tmp_path / "dossier_plans.dxf")
 
+    def test_ecran_fin_affiche_le_resume_dossier(self, _app, qtbot, tmp_path):
+        # Finition 2c-bis : à la fin, « Dossier écrit : dossier_plans.dxf · N folios ».
+        f = _fenetre(qtbot, _fabrique_synchrone)
+        _lancer_depuis_la_fenetre(f, tmp_path / "P9.pdf")
+        qtbot.waitUntil(lambda: f.page_attente_plan.badge.text() == "Terminé", timeout=3000)
+        resume = f.page_attente_plan.resume_fin
+        assert resume.isHidden() is False
+        assert resume.text() == "Dossier écrit : dossier_plans.dxf · 2 folios"   # 001 + 002
+
     def test_preremplissage_au_demarrage(self, _app, qtbot, tmp_path):
         from cad import dossier_plans as dp
         pdoc = ezdxf.new("R2010")

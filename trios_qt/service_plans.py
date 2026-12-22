@@ -15,13 +15,14 @@ class ServicePlans:
     """Convertit une série de plans en DXF dans un fil ; émet des événements (dict) par étape."""
 
     def __init__(self, travaux, params, convertir_fn=None, on_evenement=None, repere_fn=None,
-                 assembler_fn=None):
+                 assembler_fn=None, compter_folios_fn=None):
         self._travaux = list(travaux)          # [(source: Path, dossier_sortie: Path), …]
         self._params = dict(params or {})
         self._convertir = convertir_fn or _convertir_reel
         self._on_evenement = on_evenement or (lambda e: None)
         self._repere = repere_fn or _repere_reel
         self._assembler = assembler_fn or _assembler_reel
+        self._compter_folios = compter_folios_fn or _compter_folios_reel
         self._champs = None                    # carte « Dossier » (défini par definir_dossier)
         self._gabarit = None
         self._sortie = None
@@ -88,7 +89,15 @@ class ServicePlans:
         except Exception as exc:
             self._emettre({"type": "erreur", "nom": "dossier", "message": str(exc)})
             return
-        self._emettre({"type": "dossier_fini", "dxf": str(chemin)})
+        self._emettre({"type": "dossier_fini", "dxf": str(chemin),
+                       "folios": self._compter_sans_echec(chemin)})
+
+    def _compter_sans_echec(self, chemin):
+        # Nombre de folios du dossier produit (écran de fin) ; ne fait jamais échouer la série.
+        try:
+            return int(self._compter_folios(chemin))
+        except Exception:
+            return None
 
     def _convertir_un(self, index, total, source, dossier) -> None:
         debut = {"type": "plan_debut", "index": index, "total": total, "nom": source.name}
@@ -198,3 +207,8 @@ def _repere_reel(source):
 def _assembler_reel(dxfs, gabarit, champs, sortie):
     from cad import dossier_plans
     return dossier_plans.assembler_dossier(dxfs, gabarit, champs, sortie, pages_garde=True)
+
+
+def _compter_folios_reel(chemin):
+    from cad import dossier_plans
+    return dossier_plans.compter_folios(chemin)

@@ -564,6 +564,23 @@ class TestPagesGarde:
                     and e.dxf.name == "Liste_Folio"]
 
 
+class TestCompterFolios:
+    """Nombre de folios numérotés d'un dossier produit (pour l'écran de fin, finition 2c-bis)."""
+
+    def test_compter_folios_exclut_la_pgdg(self, tmp_path):
+        _assembler_garde(tmp_path)                 # écrit dossier_garde.dxf (PGDG, 001, 002, 003)
+        assert dp.compter_folios(str(tmp_path / "dossier_garde.dxf")) == 3   # 001, 002, 003
+
+    def test_compter_folios_sans_pages_garde(self, tmp_path):
+        gab = _gabarit_fab(tmp_path)
+        plans = [_plan_fab(tmp_path, "p1.dxf", 0), _plan_fab(tmp_path, "p2.dxf", 1000)]
+        sortie = tmp_path / "d.dxf"
+        dp.assembler_dossier(plans, gab, {"titre": "T", "ref_principal": "R",
+                                          "folios": [{"indice": "A"}, {"indice": "A"}]},
+                             str(sortie))
+        assert dp.compter_folios(str(sortie)) == 2        # 002, 003 (pas de PGDG ni sommaire)
+
+
 class TestFormulaireDossier:
     """Champs générés depuis le gabarit + relecture d'un dossier existant (2c, parties pures)."""
 

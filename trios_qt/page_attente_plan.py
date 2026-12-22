@@ -41,6 +41,8 @@ class PageAttentePlan(QWidget):
         self._h_px = 0
         self._y_vers_haut = False
         self._dernier_dxf = None         # dernier DXF écrit (boutons de fin)
+        self._dossier_folios = None      # nombre de folios du dossier produit (écran de fin)
+        self._a_dossier = False          # un dossier a été assemblé (pas une vectorisation seule)
         self._arret_demande = False
         self._apercus = []               # couches d'aperçu (image nettoyée, textes, squelette)
         self._chrono = {}                # étape affichée -> secondes cumulées
@@ -57,6 +59,11 @@ class PageAttentePlan(QWidget):
         colonne.setContentsMargins(28, 20, 28, 20)
         colonne.setSpacing(14)
         colonne.addLayout(self._entete())
+        # Résumé de fin : « Dossier écrit : <nom>.dxf · N folios » (caché jusqu'à la fin).
+        self.resume_fin = QLabel("", self)
+        self.resume_fin.setObjectName("resume_fin_dossier")
+        self.resume_fin.hide()
+        colonne.addWidget(self.resume_fin)
         colonne.addWidget(self._stepper())
         centre = QHBoxLayout()
         centre.setSpacing(16)
@@ -241,6 +248,8 @@ class PageAttentePlan(QWidget):
             self._marquer_serie(e["nom"], "✓ DXF écrit")
         elif type_ == "dossier_fini":
             self._dernier_dxf = e.get("dxf") or self._dernier_dxf   # « Ouvrir le DXF »
+            self._a_dossier = True
+            self._dossier_folios = e.get("folios")
         elif type_ == "fini":
             self._etat_fin(arrete=False)
         elif type_ == "arrete":
@@ -432,6 +441,11 @@ class PageAttentePlan(QWidget):
         self.etape_courante.setText("")
         if not arrete:
             self.badge_dxf.show()          # « DXF écrit » seulement si la série va au bout
+        if not arrete and self._a_dossier and self._dernier_dxf:
+            from pathlib import Path
+            self.resume_fin.setText(
+                plans.texte_fin_dossier(Path(self._dernier_dxf).name, self._dossier_folios))
+            self.resume_fin.show()
         if self._dernier_dxf:
             self.bouton_ouvrir_dxf.setVisible(True)
             self.bouton_ouvrir_dossier.setVisible(True)
@@ -440,6 +454,10 @@ class PageAttentePlan(QWidget):
     def _reinitialiser_fin(self) -> None:
         self._arret_demande = False
         self._dernier_dxf = None
+        self._dossier_folios = None
+        self._a_dossier = False
+        self.resume_fin.clear()
+        self.resume_fin.hide()
         self.bouton_arreter.setText("Arrêter")
         self.bouton_arreter.setEnabled(True)
         self.bouton_arreter.setVisible(True)

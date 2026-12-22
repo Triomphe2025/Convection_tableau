@@ -497,6 +497,14 @@ def assembler_dossier(plans, gabarit_path, champs, sortie_path, echelle=None, zo
     return str(sortie_path)
 
 
+def compter_folios(dxf_path, cfg=None):
+    """Nombre de folios numérotés d'un dossier produit (présentations « 001 », « 002 »… ; la PGDG,
+    Model et Layout1 ne comptent pas). Pour l'écran de fin « … · N folios »."""
+    import ezdxf
+    doc = ezdxf.readfile(str(dxf_path))
+    return sum(1 for la in doc.layouts if la.name.isdigit())
+
+
 def attributs_gabarit(gabarit_path, cfg=None):
     """Champs du dossier à saisir, générés depuis les attributs du cartouche 133 du gabarit (ceux
     qui y sont présents), sans NBPAGES (calculé). Rend la liste des noms de champ (clé → étiquette

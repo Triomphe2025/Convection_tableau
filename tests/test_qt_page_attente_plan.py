@@ -90,6 +90,23 @@ class TestTraceEtOverlay:
         assert abs(p._scan_item.opacity() - 0.8) < 0.01
 
 
+class TestResumeFin:
+    """Écran de fin : « Dossier écrit : <nom>.dxf · N folios » (finition 2c-bis)."""
+
+    def test_dossier_fini_puis_fini_affiche_le_resume(self, page):
+        p = page()
+        p.sur_evenement({"type": "dossier_fini", "dxf": "/x/dossier_plans.dxf", "folios": 3})
+        p.sur_evenement({"type": "fini"})
+        assert p.resume_fin.isHidden() is False
+        assert p.resume_fin.text() == "Dossier écrit : dossier_plans.dxf · 3 folios"
+
+    def test_arrete_n_affiche_pas_le_resume(self, page):
+        p = page()
+        p.sur_evenement({"type": "dossier_fini", "dxf": "/x/d.dxf", "folios": 2})
+        p.sur_evenement({"type": "arrete"})
+        assert p.resume_fin.isHidden() is True
+
+
 class TestFauxPipelineVersEcran:
     """Le FAUX pipeline (via ServicePlans) remplit l'écran : étapes, compteurs, série."""
 

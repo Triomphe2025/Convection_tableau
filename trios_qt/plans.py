@@ -35,3 +35,18 @@ def libelle_niveau(niveau) -> str:
 def etape_affichee(nom_interne) -> str:
     """Étape affichée pour une étape interne du vectoriseur (ou le nom tel quel si inconnu)."""
     return _ETAPE_AFFICHEE.get(nom_interne, nom_interne)
+
+
+def texte_fin_dossier(dxf_nom, nb_folios) -> str:
+    """Résumé de l'écran de fin : « Dossier écrit : <nom> · N folios » (sans compte si None)."""
+    if nb_folios is None:
+        return f"Dossier écrit : {dxf_nom}"
+    mot = "folio" if nb_folios == 1 else "folios"
+    return f"Dossier écrit : {dxf_nom} · {nb_folios} {mot}"
+
+
+def hauteur_liste(nb, hauteur_ligne, cadre=6, min_visible=1, max_visible=8) -> int:
+    """Hauteur pour afficher la file de plans à la taille de son contenu (bornée à max_visible
+    lignes, au moins min_visible) : plus de grand vide avant « Ajouter… »."""
+    lignes = max(min_visible, min(int(nb), max_visible))
+    return int(cadre + lignes * hauteur_ligne)

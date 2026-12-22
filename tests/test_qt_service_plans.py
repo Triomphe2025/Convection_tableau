@@ -61,6 +61,36 @@ class TestEvenements:
         assert events[-1]["type"] == "fini"
 
 
+class TestDossierFolios:
+    """dossier_fini porte le nombre de folios (compté sur le DXF assemblé, injecté ici)."""
+
+    def test_dossier_fini_porte_le_nombre_de_folios(self, tmp_path):
+        events = []
+        svc = ServicePlans(
+            [(tmp_path / "a.pdf", tmp_path)], {}, convertir_fn=_faux_pipeline,
+            on_evenement=events.append,
+            assembler_fn=lambda dxfs, gab, champs, sortie: str(tmp_path / "d.dxf"),
+            compter_folios_fn=lambda chemin: 3)
+        svc.definir_dossier({"titre": "T"}, "gab.dxf", str(tmp_path / "d.dxf"))
+        svc.executer()
+        df = [e for e in events if e["type"] == "dossier_fini"]
+        assert df and df[0]["folios"] == 3
+
+    def test_compter_folios_qui_leve_laisse_None(self, tmp_path):
+        def _leve(chemin):
+            raise RuntimeError("illisible")
+        events = []
+        svc = ServicePlans(
+            [(tmp_path / "a.pdf", tmp_path)], {}, convertir_fn=_faux_pipeline,
+            on_evenement=events.append,
+            assembler_fn=lambda dxfs, gab, champs, sortie: str(tmp_path / "d.dxf"),
+            compter_folios_fn=_leve)
+        svc.definir_dossier({"titre": "T"}, "gab.dxf", str(tmp_path / "d.dxf"))
+        svc.executer()                                   # ne lève pas
+        df = [e for e in events if e["type"] == "dossier_fini"]
+        assert df and df[0]["folios"] is None
+
+
 class TestArret:
 
     def test_arreter_avant_le_premier_plan(self, tmp_path):

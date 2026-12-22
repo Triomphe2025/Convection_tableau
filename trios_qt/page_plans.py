@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from trios_qt import plans, reglages, theme
@@ -71,7 +71,9 @@ class PagePlans(QWidget):
         colonne.addWidget(self.zone_depot)
         self.liste = QListWidget(contenu)
         self.liste.setObjectName("relecture_liste")
-        self.liste.setMinimumHeight(120)
+        # La liste prend la hauteur de son contenu (plus de grand vide avant « Ajouter… ») : elle
+        # ne s'étire pas verticalement ; sa hauteur suit le nombre de plans (bornée).
+        self.liste.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         colonne.addWidget(self.liste)
         ajouter = QPushButton("Ajouter des plans…", contenu)
         ajouter.setObjectName("action_secondaire")
@@ -169,6 +171,14 @@ class PagePlans(QWidget):
         vide = self.liste.count() == 0
         self.zone_depot.setVisible(vide)
         self.liste.setVisible(not vide)
+        self._ajuster_hauteur_liste()
+
+    def _ajuster_hauteur_liste(self) -> None:
+        # Hauteur = contenu (bornée) : la liste ne garde plus un grand vide quand peu de plans.
+        ligne = self.liste.sizeHintForRow(0) if self.liste.count() else 0
+        if ligne <= 0:
+            ligne = 22                               # repli : aucune ligne encore mesurable
+        self.liste.setMaximumHeight(plans.hauteur_liste(self.liste.count(), ligne))
 
     def _ajouter(self) -> None:
         fichiers, _ = QFileDialog.getOpenFileNames(self, "Ajouter des plans", "", FILTRE_FICHIERS)
