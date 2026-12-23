@@ -1060,6 +1060,9 @@ class Config:
         r"\d+\s*PL",
         r"\d{3}",
     )
+    # Banc honnête (outils/mesure_plans) : un texte de référence n'est « retrouvé » que si un texte
+    # produit identique (normalisé) est à moins de ce rayon de sa position calée, un pour un.
+    PLANS_MESURE_TOL_TEXTE_MM: float = 12.0
 
     # ========================================
     # 📁 DOSSIER DE PLANS (étape 2 — mise en dossier depuis un gabarit)

@@ -101,6 +101,36 @@ def est_pm(txt):
     return bool(re.search(r"\bPM\s*\d", normaliser_texte(txt)))
 
 
+def apparier_textes(refs, prods, tol):
+    """Apparie des textes un pour un : forme normalisée identique ET position à moins de `tol`.
+
+    `refs`/`prods` : listes de dicts {"t": texte normalisé, "p": (x, y)} dans le MÊME repère et la
+    même unité que `tol`. Chaque texte produit ne sert qu'une fois (appariement glouton au plus
+    proche). Rend (apparies, prod_utilises) : apparies = liste de paires (i_ref, j_prod),
+    prod_utilises = ensemble des j appariés. Un texte produit sans équivalent au bon endroit reste
+    non apparié (il compte comme « faux » chez l'appelant)."""
+    import numpy as np
+    candidats = []
+    for i, r in enumerate(refs):
+        if not r["t"]:
+            continue
+        for j, p in enumerate(prods):
+            if r["t"] != p["t"]:
+                continue
+            d = float(np.hypot(r["p"][0] - p["p"][0], r["p"][1] - p["p"][1]))
+            if d <= tol:
+                candidats.append((d, i, j))
+    candidats.sort()
+    pris_ref, pris_prod, apparies = set(), set(), []
+    for _, i, j in candidats:
+        if i in pris_ref or j in pris_prod:
+            continue
+        pris_ref.add(i)
+        pris_prod.add(j)
+        apparies.append((i, j))
+    return apparies, pris_prod
+
+
 # ── Géométrie ─────────────────────────────────────────────────────────────
 def densifier(points, pas):
     """Rééchantillonne une polyligne à un pas régulier (points ~ équidistants)."""
@@ -389,7 +419,8 @@ def _version_git():
 
 
 def mesurer(dxf_produit, dxf_ref, scan, bande_index=0, dossier_mesures=None,
-            calage_json=None, dossier_preuves=None, tol_mm=1.0, scale=None, cfg=None):
+            calage_json=None, dossier_preuves=None, tol_mm=1.0, scale=None, cfg=None,
+            tol_texte_mm=None):
     """Mesure une bande : cale la référence sur le scan, puis note la couverture des traits.
 
     Rend un dict (refuse, raison, couverture_calage, rms_calage_mm, couverture_traits,
@@ -398,6 +429,12 @@ def mesurer(dxf_produit, dxf_ref, scan, bande_index=0, dossier_mesures=None,
     """
     import cv2
     import numpy as np
+    if tol_texte_mm is None:
+        try:
+            from config import Config
+            tol_texte_mm = float(Config.PLANS_MESURE_TOL_TEXTE_MM)
+        except Exception:
+            tol_texte_mm = 12.0
     scan_img = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
     if scan_img is None:
         return {"refuse": True, "raison": "scan illisible"}
@@ -456,14 +493,29 @@ def mesurer(dxf_produit, dxf_ref, scan, bande_index=0, dossier_mesures=None,
     sur_ref = couverture(prod_pts, ref_mask, scale, tol_mm) if len(prod_pts) else 0.0
     parasites = (1.0 - sur_ref) if len(prod_pts) else 0.0
 
+    # Appariement honnête : forme normalisée identique ET position ≤ tol_texte_mm, un pour un.
+    # Réf (mm de la référence) → px du scan par le calage ; produit (mm du scan, y vers le haut) →
+    # px du scan. tol en px (tol_mm / scale) car les positions sont comparées en pixels du scan.
     textes_ref = [e for e in ents_bande if e["type"] in ("MTEXT", "TEXT") and e["texte"].strip()]
-    textes_prod = {normaliser_texte(e["texte"]) for e in ents_prod
-                   if e["type"] in ("MTEXT", "TEXT")}
-    retr = sum(1 for e in textes_ref if normaliser_texte(e["texte"]) in textes_prod)
-    pm_ref = [e for e in textes_ref if est_pm(e["texte"])]
-    pm_retr = sum(1 for e in pm_ref if normaliser_texte(e["texte"]) in textes_prod)
+    refs_ap = [{"t": normaliser_texte(e["texte"]),
+                "p": tuple(_appliquer_affine(Mcal, np.array([e["centre"]]))[0])}
+               for e in textes_ref]
+    textes_prod = [e for e in ents_prod if e["type"] in ("MTEXT", "TEXT")
+                   and normaliser_texte(e["texte"])]
+    prods_ap = [{"t": normaliser_texte(e["texte"]),
+                 "p": (e["centre"][0] / scale, h_px - e["centre"][1] / scale)}
+                for e in textes_prod]
+    tol_px = tol_texte_mm / scale
+    apparies, _ = apparier_textes(refs_ap, prods_ap, tol_px)
+    ref_appariees = {i for i, _ in apparies}
+    retr = len(apparies)
+    pm_ref = [k for k, e in enumerate(textes_ref) if est_pm(e["texte"])]
+    pm_retr = sum(1 for k in pm_ref if k in ref_appariees)
     textes_pct = (retr / len(textes_ref)) if textes_ref else 0.0
     pm_pct = (pm_retr / len(pm_ref)) if pm_ref else 0.0
+    n_prod = len(textes_prod)
+    faux = n_prod - retr                         # textes produits sans équivalent au bon endroit
+    faux_pct = (faux / n_prod) if n_prod else 0.0
 
     cercles_ref = [e for e in ents_bande if e["type"] == "CIRCLE"]
     cercles_prod = sum(1 for e in ents_prod if e["type"] == "CIRCLE")
@@ -481,6 +533,9 @@ def mesurer(dxf_produit, dxf_ref, scan, bande_index=0, dossier_mesures=None,
         "couverture_traits": couv_traits, "parasites_pct": parasites,
         "textes_pct": textes_pct, "pm_pct": pm_pct,
         "textes_ref": len(textes_ref), "pm_ref": len(pm_ref),
+        "textes_apparies": retr, "textes_prod": n_prod,
+        "textes_faux": faux, "textes_faux_pct": faux_pct,
+        "tol_texte_mm": tol_texte_mm,
         "cercles_pct": cercles_pct, "cercles_ref": len(cercles_ref),
         "blocs_pct": blocs_pct, "blocs_ref": sorted(blocs_ref),
         "comptes_produit": scores_entites(ents_prod),

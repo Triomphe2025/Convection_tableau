@@ -47,6 +47,39 @@ class TestEntitesDuMsp:
         assert bloc["nom"] == "EP"
 
 
+class TestApparierTextes:
+    """Appariement honnête : forme normalisée identique ET position ≤ tol, un pour un."""
+
+    def test_meme_texte_dans_tolerance_apparie(self):
+        refs = [{"t": "PM 805", "p": (0.0, 0.0)}]
+        prods = [{"t": "PM 805", "p": (0.0, 10.0)}]
+        app, used = mp.apparier_textes(refs, prods, tol=12.0)
+        assert app == [(0, 0)]
+        assert used == {0}
+
+    def test_position_hors_tolerance_non_appariee(self):
+        refs = [{"t": "PM 805", "p": (0.0, 0.0)}]
+        prods = [{"t": "PM 805", "p": (0.0, 100.0)}]
+        app, used = mp.apparier_textes(refs, prods, tol=12.0)
+        assert app == []
+        assert used == set()
+
+    def test_texte_different_non_apparie(self):
+        refs = [{"t": "PM 805", "p": (0.0, 0.0)}]
+        prods = [{"t": "PM 806", "p": (0.0, 0.0)}]
+        app, _ = mp.apparier_textes(refs, prods, tol=12.0)
+        assert app == []
+
+    def test_un_texte_produit_sert_une_fois(self):
+        # Deux réfs identiques proches, un seul texte produit : une seule appariée (la + proche).
+        refs = [{"t": "EP", "p": (0.0, 0.0)}, {"t": "EP", "p": (0.0, 5.0)}]
+        prods = [{"t": "EP", "p": (0.0, 1.0)}]
+        app, used = mp.apparier_textes(refs, prods, tol=12.0)
+        assert len(app) == 1
+        assert app[0] == (0, 0)          # la référence la plus proche du texte produit
+        assert used == {0}
+
+
 class TestBandes:
 
     def test_trois_amas_donnent_trois_bandes_de_haut_en_bas(self):
@@ -253,6 +286,39 @@ class TestMesurerIntegration:
         assert res["couverture_calage"] >= 0.8
         assert res["couverture_traits"] >= 0.8
         assert res["textes_pct"] == 0.0            # produit sans MTEXT
+
+    def test_textes_faux_et_position(self, tmp_path):
+        # Réf : PM 805 @(30,40) et EP @(150,40). Produit : PM 805 au même endroit (apparié),
+        # EP posé ailleurs (aucune réf EP là → faux). Scale=1, calage identité, y inversé (h=200).
+        f = _ScanFab(tmp_path)
+        rd = ezdxf.readfile(f.ref)
+        rmsp = rd.modelspace()
+        rmsp.add_mtext("PM 805").dxf.insert = (30, 40)
+        rmsp.add_mtext("EP").dxf.insert = (150, 40)
+        rd.saveas(f.ref)
+        pd = ezdxf.new("R2010")
+        pmsp = pd.modelspace()
+        pmsp.add_lwpolyline([(x, f.h - 40) for x in range(20, 181, 2)],
+                            dxfattribs={"layer": "GEOMETRIE"})
+        pmsp.add_lwpolyline([(100, f.h - py) for py in range(30, 121, 2)],
+                            dxfattribs={"layer": "GEOMETRIE"})
+        pmsp.add_mtext("PM 805").dxf.insert = (30, f.h - 40)     # → px (30,40) = réf PM 805
+        pmsp.add_mtext("EP").dxf.insert = (30, f.h - 40)         # → px (30,40) : pas de réf EP ici
+        chemin = str(tmp_path / "produit_txt.dxf")
+        pd.saveas(chemin)
+        bds = mp.bandes(mp.charger_entites(f.ref), n=3)
+        bidx = next(i for i, (lo, hi) in enumerate(bds) if lo <= 40 <= hi)
+        res = mp.mesurer(chemin, f.ref, f.scan, bande_index=bidx, calage_json=f.calage, scale=1.0,
+                         dossier_mesures=str(tmp_path / "mes"),
+                         dossier_preuves=str(tmp_path / "preuves"))
+        assert res["refuse"] is False, res.get("raison")
+        assert res["textes_ref"] == 2
+        assert res["textes_apparies"] == 1
+        assert res["textes_pct"] == 0.5
+        assert res["pm_pct"] == 1.0                 # la seule réf PM est retrouvée
+        assert res["textes_prod"] == 2
+        assert res["textes_faux"] == 1
+        assert res["textes_faux_pct"] == 0.5
 
     def test_preuve_png_ecrite(self, tmp_path):
         f = _ScanFab(tmp_path)
