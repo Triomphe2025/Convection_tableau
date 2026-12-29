@@ -59,6 +59,48 @@ def _coin_insertion(cx, cy, longueur, hauteur, angle_deg):
     return x, y
 
 
+def _tirets_axe(m, dpi, cfg):
+    """Masque des pixels de tirets d'axe à retirer : composants très allongés, très fins et
+    ALIGNÉS (au moins deux quasi-colinéaires de même orientation) — sinon lus comme des lettres.
+    Un composant isolé n'est jamais retiré (l'alignement est requis)."""
+    import cv2
+    import numpy as np
+    ep_max = cfg.PLANS_OCR_TIRET_EPAISSEUR_MAX_MM * dpi / 25.4
+    lo_min = cfg.PLANS_OCR_TIRET_LONGUEUR_MIN_MM * dpi / 25.4
+    ratio_min = cfg.PLANS_OCR_TIRET_RATIO_MIN
+    nb, labels = cv2.connectedComponents(m, connectivity=8)
+    cands = []
+    for lab in range(1, nb):
+        ys, xs = np.where(labels == lab)
+        if len(xs) < 3:
+            continue
+        pts = np.column_stack([xs, ys]).astype(np.int32)
+        cx, cy, longueur, ep, angle = _rect_lecture(cv2.minAreaRect(pts))
+        if ep <= ep_max and longueur >= lo_min and longueur >= ratio_min * max(ep, 1e-6):
+            cands.append((lab, cx, cy, angle))
+    tirets = np.zeros_like(m)
+    tol_ang = cfg.PLANS_OCR_TIRET_ANGLE_TOL_DEG
+    tol_perp = cfg.PLANS_OCR_TIRET_COLIN_MM * dpi / 25.4
+    confirmes = set()
+    for i in range(len(cands)):
+        _, cxi, cyi, ai = cands[i]
+        a = math.radians(ai)
+        for j in range(i + 1, len(cands)):
+            _, cxj, cyj, aj = cands[j]
+            da = abs(ai - aj)
+            da = min(da, 180.0 - da)
+            if da > tol_ang:
+                continue
+            # distance du centre j à l'axe passant par le centre i (orientation ai)
+            perp = abs(-(cxj - cxi) * math.sin(a) + (cyj - cyi) * math.cos(a))
+            if perp <= tol_perp:
+                confirmes.add(cands[i][0])
+                confirmes.add(cands[j][0])
+    for lab in confirmes:
+        tirets[labels == lab] = 1
+    return tirets
+
+
 def regrouper_zones(text_mask, dpi, cfg=None):
     """Regroupe les pixels de texte en zones de mot/ligne orientées.
 
@@ -71,6 +113,11 @@ def regrouper_zones(text_mask, dpi, cfg=None):
     m = (np.asarray(text_mask) > 0).astype(np.uint8)
     if m.ndim != 2 or m.sum() == 0:
         return []
+    if getattr(cfg, "PLANS_OCR_TIRETS_ECARTES", False):
+        tirets = _tirets_axe(m, dpi, cfg)
+        m = np.where(tirets > 0, 0, m).astype(np.uint8)
+        if m.sum() == 0:
+            return []
     dilate_px = max(1, int(round(cfg.PLANS_OCR_DILATE_MM * dpi / 25.4)))
     # Noyau carré : fusionne les lettres d'un mot horizontal ET vertical (le sens n'est pas connu
     # avant le regroupement). La hauteur de caractère reste mesurée sur les pixels réels.

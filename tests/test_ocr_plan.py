@@ -69,6 +69,55 @@ class TestRegrouperZones:
         assert ocr_plan.regrouper_zones(np.zeros((50, 50), dtype=np.uint8), DPI) == []
 
 
+def _cfg_tirets(**over):
+    """Copie des réglages PLANS_OCR_* utilisés par regrouper_zones, avec surcharges."""
+    import types
+    from config import Config
+    noms = [n for n in dir(Config) if n.startswith("PLANS_OCR_")]
+    ns = types.SimpleNamespace(**{n: getattr(Config, n) for n in noms})
+    for k, v in over.items():
+        setattr(ns, k, v)
+    return ns
+
+
+def _rangee_tirets(y0=100, x0=30, n=5, pas=86, ep=12, lo=72):
+    """Rangée de tirets horizontaux alignés (trait mixte d'axe) : fins par rapport à leur longueur
+    (ep≈1.5 mm, lo≈9 mm à 200 dpi) mais assez hauts pour former une zone valide si gardés."""
+    m = np.zeros((400, 500), dtype=np.uint8)
+    for k in range(n):
+        x = x0 + k * pas
+        m[y0:y0 + ep, x:x + lo] = 255
+    return m
+
+
+class TestTiretsAxe:
+
+    def test_rangee_de_tirets_ecartee(self):
+        # Avec l'écartement actif, les tirets d'axe ne produisent aucune zone de texte.
+        zones = ocr_plan.regrouper_zones(_rangee_tirets(), DPI, _cfg_tirets())
+        assert zones == []
+
+    def test_tirets_gardes_si_desactive_forment_une_zone(self):
+        # Preuve que ce sont bien les tirets qui créent la fausse zone : désactivé → zone présente.
+        zones = ocr_plan.regrouper_zones(
+            _rangee_tirets(), DPI, _cfg_tirets(PLANS_OCR_TIRETS_ECARTES=False))
+        assert len(zones) >= 1
+
+    def test_mot_conserve_a_cote_des_tirets(self):
+        # Les tirets sont retirés, mais un vrai mot voisin garde sa zone.
+        m = np.maximum(_rangee_tirets(y0=60), _mot_horizontal(img_h=400, img_w=500, y0=300))
+        zones = ocr_plan.regrouper_zones(m, DPI, _cfg_tirets())
+        assert len(zones) == 1
+
+    def test_tiret_isole_non_aligne_conserve(self):
+        # Un seul tiret (aucun partenaire colinéaire) n'est pas écarté : l'alignement est requis.
+        import cv2
+        m = np.zeros((400, 500), dtype=np.uint8)
+        m[100:112, 40:112] = 255       # un tiret unique (candidat, mais sans partenaire aligné)
+        tirets = ocr_plan._tirets_axe((m > 0).astype(np.uint8), DPI, _cfg_tirets())
+        assert int(cv2.countNonZero(tirets)) == 0
+
+
 class TestRectLecture:
 
     def test_rectangle_horizontal_inchange(self):

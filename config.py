@@ -1051,6 +1051,14 @@ class Config:
     PLANS_OCR_RATIO_VERTICAL: float = 1.6        # hauteur/largeur au-delà = texte vertical (90°)
     PLANS_OCR_MARGE_PX: int = 3                   # marge autour de la zone rognée pour Tesseract
     PLANS_OCR_SEUIL_CONFIANCE: float = 60.0      # en dessous → texte gardé mais listé « à relire »
+    # Tirets d'axe (trait mixte) : composants très allongés, très fins et ALIGNÉS (au moins deux
+    # quasi-colinéaires de même orientation) retirés du masque texte — sinon lus comme des lettres.
+    PLANS_OCR_TIRETS_ECARTES: bool = True         # False = comportement d'avant (tirets gardés)
+    PLANS_OCR_TIRET_EPAISSEUR_MAX_MM: float = 1.6  # tiret : plus fin que ça
+    PLANS_OCR_TIRET_LONGUEUR_MIN_MM: float = 3.5   # … et plus long (une lettre reste en deçà)
+    PLANS_OCR_TIRET_RATIO_MIN: float = 5.0         # … et longueur / épaisseur au-delà
+    PLANS_OCR_TIRET_ANGLE_TOL_DEG: float = 12.0    # tirets alignés : écart d'angle sous ce seuil
+    PLANS_OCR_TIRET_COLIN_MM: float = 2.5          # … et centres à moins de ça de l'axe commun
     # Motifs connus (aide à la lecture et au tri) : PM/PR cotés, numéros, câbles, repères.
     PLANS_OCR_MOTIFS: tuple = (
         r"PM\s*\d+(?:[.,]\d+)?",
