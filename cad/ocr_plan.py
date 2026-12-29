@@ -33,6 +33,12 @@ def motif_connu(texte, motifs):
     return any(re.search(m, t, re.IGNORECASE) for m in motifs)
 
 
+def _est_etiquette(texte, cfg):
+    """Vrai si le texte (ponctuation et casse ignorées) est une étiquette courte connue."""
+    t = re.sub(r"[^0-9A-Za-zÀ-ÿ]", "", (texte or "")).upper()
+    return bool(t) and t in {e.upper() for e in getattr(cfg, "PLANS_OCR_ETIQUETTES", ())}
+
+
 def _rect_lecture(rect):
     """De cv2.minAreaRect → (cx, cy, longueur, hauteur, angle_deg) en repère lecture : le texte
     court le long de la longueur, ``hauteur`` = taille des caractères, ``angle`` dans (-90, 90]."""
@@ -216,7 +222,13 @@ def entites_texte(text_mask, image_grise, dpi, h_px, ocr_fn=None, cfg=None,
         y_mm = (h_px - y_ins) * scale               # DXF : y vers le haut
         taille_mm = max(hauteur * scale, 0.5)
         connu = motif_connu(texte, cfg.PLANS_OCR_MOTIFS)
-        if texte:
+        # Une lecture de 1-2 caractères, peu sûre et sans appui (ni étiquette connue ni motif) est
+        # du bruit : on ne la pose pas, on la laisse seulement en « à relire ».
+        court = len(re.sub(r"\s+", "", texte)) <= 2
+        peu_sur = conf < cfg.PLANS_OCR_SEUIL_CONFIANCE
+        rejet_court = (court and peu_sur and not connu
+                       and not _est_etiquette(texte, cfg))
+        if texte and not rejet_court:
             ent = CadEntity(
                 kind=EntityKind.TEXT,
                 geometry={"text": texte, "x": x_mm, "y": y_mm,

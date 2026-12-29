@@ -200,12 +200,13 @@ class TestEntitesTexte:
         assert e_haut[0].geometry["y"] > e_bas[0].geometry["y"]
 
     def test_confiance_basse_inconnue_va_a_relire(self):
+        # Lecture ≥ 3 caractères, peu sûre, inconnue : gardée (posée) ET listée « à relire ».
         m, img = self._une_zone()
         ents, a_relire = ocr_plan.entites_texte(
-            m, img, DPI, img.shape[0], ocr_fn=lambda c: ("xg", 30.0))
-        assert len(ents) == 1                      # le texte lu est gardé
+            m, img, DPI, img.shape[0], ocr_fn=lambda c: ("xgz", 30.0))
+        assert len(ents) == 1                      # le texte lu est gardé (≥ 3 car.)
         assert len(a_relire) == 1
-        assert a_relire[0]["texte"] == "xg"
+        assert a_relire[0]["texte"] == "xgz"
         assert a_relire[0]["confiance"] == pytest.approx(30.0)
 
     def test_confiance_basse_mais_motif_connu_pas_a_relire(self):
@@ -222,6 +223,43 @@ class TestEntitesTexte:
         assert ents == []
         assert len(a_relire) == 1
         assert a_relire[0]["texte"] == ""
+
+    def test_court_peu_sur_non_etiquette_pas_pose(self):
+        # 1-2 car. peu sûr, pas une étiquette connue : NON posé, seulement « à relire ».
+        m, img = self._une_zone()
+        ents, a_relire = ocr_plan.entites_texte(
+            m, img, DPI, img.shape[0], ocr_fn=lambda c: ("Le", 30.0))
+        assert ents == []
+        assert len(a_relire) == 1
+        assert a_relire[0]["texte"] == "Le"
+
+    def test_court_peu_sur_etiquette_connue_pose(self):
+        # 1-2 car. peu sûr mais étiquette connue (EP) : posé quand même.
+        m, img = self._une_zone()
+        ents, _ = ocr_plan.entites_texte(
+            m, img, DPI, img.shape[0], ocr_fn=lambda c: ("EP", 30.0))
+        assert len(ents) == 1
+        assert ents[0].geometry["text"] == "EP"
+
+    def test_court_mais_sur_pose(self):
+        # 1-2 car. mais confiance haute : posé (la suppression ne vise que le peu sûr).
+        m, img = self._une_zone()
+        ents, _ = ocr_plan.entites_texte(
+            m, img, DPI, img.shape[0], ocr_fn=lambda c: ("Le", 95.0))
+        assert len(ents) == 1
+
+    def test_trois_caracteres_peu_sur_pose(self):
+        # ≥ 3 car. peu sûr : toujours posé (la règle ne vise que 1-2 car.).
+        m, img = self._une_zone()
+        ents, _ = ocr_plan.entites_texte(
+            m, img, DPI, img.shape[0], ocr_fn=lambda c: ("abc", 30.0))
+        assert len(ents) == 1
+
+    def test_etiquette_ponctuee_reconnue(self):
+        from config import Config
+        assert ocr_plan._est_etiquette("EP.", Config)
+        assert ocr_plan._est_etiquette(" ep ", Config)
+        assert not ocr_plan._est_etiquette("Le", Config)
 
     def test_image_de_zone_ecrite_pour_relecture(self, tmp_path):
         m, img = self._une_zone()

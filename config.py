@@ -1068,6 +1068,11 @@ class Config:
         r"\d+\s*PL",
         r"\d{3}",
     )
+    # Étiquettes courtes connues (1-2 caractères) : seules gardées quand la lecture est courte ET
+    # peu sûre ; toute autre lecture de 1-2 car. peu sûre n'est pas posée (va en « à relire »).
+    PLANS_OCR_ETIQUETTES: tuple = (
+        "EP", "PC", "RU", "J", "PL", "PR", "TN", "BT", "HT", "TC", "CR", "RN",
+    )
     # Banc honnête (outils/mesure_plans) : un texte de référence n'est « retrouvé » que si un texte
     # produit identique (normalisé) est à moins de ce rayon de sa position calée, un pour un.
     PLANS_MESURE_TOL_TEXTE_MM: float = 12.0
