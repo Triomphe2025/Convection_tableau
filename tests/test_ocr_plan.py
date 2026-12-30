@@ -180,7 +180,7 @@ class TestEntitesTexte:
             m, img, DPI, img.shape[0], ocr_fn=lambda c: ("PM 805", 95.0))
         assert len(ents) == 1
         e = ents[0]
-        assert e.kind == EntityKind.TEXT
+        assert e.kind == EntityKind.MTEXT      # posé en MTEXT, comme la référence
         assert e.layer == "TEXTE"
         assert e.geometry["text"] == "PM 805"
         assert e.confidence == pytest.approx(0.95)

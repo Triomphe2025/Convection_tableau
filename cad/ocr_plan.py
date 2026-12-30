@@ -230,7 +230,7 @@ def entites_texte(text_mask, image_grise, dpi, h_px, ocr_fn=None, cfg=None,
                        and not _est_etiquette(texte, cfg))
         if texte and not rejet_court:
             ent = CadEntity(
-                kind=EntityKind.TEXT,
+                kind=EntityKind.MTEXT,       # comme la référence (textes de plan en MTEXT)
                 geometry={"text": texte, "x": x_mm, "y": y_mm,
                           "size": taille_mm, "angle": angle},
                 layer=cfg.PLANS_OCR_CALQUE,

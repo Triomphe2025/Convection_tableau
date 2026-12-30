@@ -192,3 +192,15 @@ def _write_entity(msp, ent: CadEntity, x_off: float = 0.0):
                 'rotation': g.get('angle', 0.0),
             },
         )
+
+    elif ent.kind == EntityKind.MTEXT:
+        g = ent.geometry
+        txt = g.get('text', '')
+        if not txt:
+            return
+        h = max(g.get('size', 3.0), 0.5)
+        mt = msp.add_mtext(txt, dxfattribs={'layer': layer, 'char_height': h})
+        # Point d'insertion = coin bas-gauche (comme le TEXT d'avant), orienté selon l'angle.
+        mt.dxf.insert = (g['x'] + x_off, g['y'])
+        mt.dxf.attachment_point = 7          # 7 = bas-gauche
+        mt.dxf.rotation = g.get('angle', 0.0)

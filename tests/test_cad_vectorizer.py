@@ -347,6 +347,31 @@ def test_min_entity_len_mm_defaut():
     assert _MIN_ENTITY_LEN_MM == 2.0
 
 
+def test_write_entity_mtext():
+    """Un texte de plan est écrit en MTEXT (comme la réf) : texte, calque, position, x_off."""
+    import ezdxf
+    from cad.dxf_writer import _write_entity
+    from cad.models import CadEntity, EntityKind
+
+    ent = CadEntity(
+        kind=EntityKind.MTEXT,
+        layer='TEXTE',
+        geometry={'text': 'PM 805', 'x': 12.0, 'y': 34.0, 'size': 2.5, 'angle': 0.0},
+    )
+    doc = ezdxf.new('R2013')
+    msp = doc.modelspace()
+    _write_entity(msp, ent, x_off=5.0)
+
+    written = list(msp)
+    assert len(written) == 1
+    e = written[0]
+    assert e.dxftype() == 'MTEXT'
+    assert e.text == 'PM 805'
+    assert e.dxf.layer == 'TEXTE'
+    assert abs(e.dxf.insert.x - 17.0) < 1e-6      # x + x_off
+    assert abs(e.dxf.insert.y - 34.0) < 1e-6
+
+
 def test_write_entity_spline_control_points():
     """Régression : SPLINE avec 'control_points' ne doit pas être silencieusement ignoré."""
     import ezdxf

@@ -11,6 +11,7 @@ class EntityKind(str, Enum):
     CIRCLE = "CIRCLE"
     ARC = "ARC"
     TEXT = "TEXT"
+    MTEXT = "MTEXT"
     RECT = "RECT"
 
 
