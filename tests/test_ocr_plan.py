@@ -163,7 +163,7 @@ class TestMotifs:
         from config import Config
         motifs = Config.PLANS_OCR_MOTIFS
         assert ocr_plan.motif_connu("PM 805", motifs)
-        assert ocr_plan.motif_connu("805", motifs)          # \d{3}
+        assert not ocr_plan.motif_connu("805", motifs)      # \d{3} retiré : nombre à relire
         assert not ocr_plan.motif_connu("xy", motifs)
         assert not ocr_plan.motif_connu("", motifs)
 
@@ -260,6 +260,15 @@ class TestEntitesTexte:
         assert ocr_plan._est_etiquette("EP.", Config)
         assert ocr_plan._est_etiquette(" ep ", Config)
         assert not ocr_plan._est_etiquette("Le", Config)
+
+    def test_nombre_trois_chiffres_peu_sur_va_a_relire(self):
+        # \d{3} retiré des motifs : un nombre peu sûr est posé mais listé « à relire ».
+        m, img = self._une_zone()
+        ents, a_relire = ocr_plan.entites_texte(
+            m, img, DPI, img.shape[0], ocr_fn=lambda c: ("805", 30.0))
+        assert len(ents) == 1
+        assert len(a_relire) == 1
+        assert a_relire[0]["texte"] == "805"
 
     def test_image_de_zone_ecrite_pour_relecture(self, tmp_path):
         m, img = self._une_zone()

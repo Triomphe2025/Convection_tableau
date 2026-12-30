@@ -1066,7 +1066,6 @@ class Config:
         r"\d+x\d+(?:[.,]\d+)?\s*K\d+",
         r"\d{2,}-[A-Z]{2,}-[A-Z]{2,}-\d+-\d+",
         r"\d+\s*PL",
-        r"\d{3}",
     )
     # Étiquettes courtes connues (1-2 caractères) : seules gardées quand la lecture est courte ET
     # peu sûre ; toute autre lecture de 1-2 car. peu sûre n'est pas posée (va en « à relire »).
