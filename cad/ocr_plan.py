@@ -74,13 +74,17 @@ def _tirets_axe(m, dpi, cfg):
     ep_max = cfg.PLANS_OCR_TIRET_EPAISSEUR_MAX_MM * dpi / 25.4
     lo_min = cfg.PLANS_OCR_TIRET_LONGUEUR_MIN_MM * dpi / 25.4
     ratio_min = cfg.PLANS_OCR_TIRET_RATIO_MIN
-    nb, labels = cv2.connectedComponents(m, connectivity=8)
+    # Boîte de chaque composant (connectedComponentsWithStats) : on travaille sur son rognage, pas
+    # sur toute l'image à chaque étiquette (np.where global = O(image × composants)).
+    nb, labels, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     cands = []
     for lab in range(1, nb):
-        ys, xs = np.where(labels == lab)
-        if len(xs) < 3:
+        if stats[lab, cv2.CC_STAT_AREA] < 3:
             continue
-        pts = np.column_stack([xs, ys]).astype(np.int32)
+        x, y = int(stats[lab, cv2.CC_STAT_LEFT]), int(stats[lab, cv2.CC_STAT_TOP])
+        w, h = int(stats[lab, cv2.CC_STAT_WIDTH]), int(stats[lab, cv2.CC_STAT_HEIGHT])
+        ys, xs = np.where(labels[y:y + h, x:x + w] == lab)
+        pts = np.column_stack([xs + x, ys + y]).astype(np.int32)
         cx, cy, longueur, ep, angle = _rect_lecture(cv2.minAreaRect(pts))
         if ep <= ep_max and longueur >= lo_min and longueur >= ratio_min * max(ep, 1e-6):
             cands.append((lab, cx, cy, angle))
@@ -103,7 +107,9 @@ def _tirets_axe(m, dpi, cfg):
                 confirmes.add(cands[i][0])
                 confirmes.add(cands[j][0])
     for lab in confirmes:
-        tirets[labels == lab] = 1
+        x, y = int(stats[lab, cv2.CC_STAT_LEFT]), int(stats[lab, cv2.CC_STAT_TOP])
+        w, h = int(stats[lab, cv2.CC_STAT_WIDTH]), int(stats[lab, cv2.CC_STAT_HEIGHT])
+        tirets[y:y + h, x:x + w][labels[y:y + h, x:x + w] == lab] = 1
     return tirets
 
 
@@ -129,14 +135,21 @@ def regrouper_zones(text_mask, dpi, cfg=None):
     # avant le regroupement). La hauteur de caractère reste mesurée sur les pixels réels.
     noyau = cv2.getStructuringElement(cv2.MORPH_RECT, (dilate_px, dilate_px))
     fusion = cv2.dilate(m, noyau, iterations=1)
-    nb, labels = cv2.connectedComponents(fusion, connectivity=8)
+    # Boîte de chaque groupe fusionné : la dilatation ne fait que croître, donc tous les pixels de
+    # texte réels du groupe tiennent dans sa boîte — on les lit là, pas sur toute l'image.
+    nb, labels, stats, _ = cv2.connectedComponentsWithStats(fusion, connectivity=8)
     h_min = cfg.PLANS_OCR_HAUTEUR_MIN_MM * dpi / 25.4
     h_max = cfg.PLANS_OCR_HAUTEUR_MAX_MM * dpi / 25.4
     zones = []
     for lab in range(1, nb):
-        ys, xs = np.where((labels == lab) & (m > 0))     # pixels de texte réels de ce groupe
+        bx, by = int(stats[lab, cv2.CC_STAT_LEFT]), int(stats[lab, cv2.CC_STAT_TOP])
+        bw, bh = int(stats[lab, cv2.CC_STAT_WIDTH]), int(stats[lab, cv2.CC_STAT_HEIGHT])
+        sub = (labels[by:by + bh, bx:bx + bw] == lab) & (m[by:by + bh, bx:bx + bw] > 0)
+        ys, xs = np.where(sub)                           # pixels de texte réels de ce groupe
         if len(xs) < 3:
             continue
+        xs = xs + bx
+        ys = ys + by
         pts = np.column_stack([xs, ys]).astype(np.int32)
         cx, cy, longueur, hauteur, angle = _rect_lecture(cv2.minAreaRect(pts))
         if hauteur < h_min or hauteur > h_max:
@@ -156,16 +169,19 @@ def _rogner_redresse(image_grise, zone, cfg):
     marge = cfg.PLANS_OCR_MARGE_PX
     img = np.asarray(image_grise)
     h_img, w_img = img.shape[:2]
-    M = cv2.getRotationMatrix2D((cx, cy), angle, 1.0)
-    redresse = cv2.warpAffine(img, M, (w_img, h_img), flags=cv2.INTER_CUBIC,
-                              borderValue=255)
     lw = int(round(longueur / 2.0)) + marge
     lh = int(round(hauteur / 2.0)) + marge
     x1, x2 = max(0, int(cx) - lw), min(w_img, int(cx) + lw)
     y1, y2 = max(0, int(cy) - lh), min(h_img, int(cy) + lh)
     if x2 <= x1 or y2 <= y1:
         return None
-    return redresse[y1:y2, x1:x2]
+    # warpAffine ne borne que la boucle de sortie : un pixel de sortie ne dépend que de M et de la
+    # source, pas de dsize. On garde M STRICTEMENT inchangée (même calcul interne, bit pour bit)
+    # et on ne calcule que le bloc (x2, y2) au lieu de toute l'image, puis on rogne la fenêtre.
+    # Translater M changerait l'arithmétique interne de warpAffine (écarts d'un pixel çà et là).
+    M = cv2.getRotationMatrix2D((cx, cy), angle, 1.0)
+    bloc = cv2.warpAffine(img, M, (x2, y2), flags=cv2.INTER_CUBIC, borderValue=255)
+    return bloc[y1:y2, x1:x2]
 
 
 def _ocr_tesseract(crop, psm):
